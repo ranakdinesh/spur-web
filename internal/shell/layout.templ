@@ -1,0 +1,405 @@
+package shell
+
+import (
+	"github.com/ranakdinesh/spur-web/internal/registry"
+	appTheme "github.com/ranakdinesh/spur-web/internal/theme"
+)
+
+templ Layout(title string, modules []registry.WebModule) {
+	<!DOCTYPE html>
+	<html lang="en" class="h-full" data-theme={ appTheme.LightTheme }>
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<title>{ title }</title>
+		<link rel="stylesheet" href="/static/dist/styles.css"/>
+		<script src="/static/js/htmx.min.js" defer></script>
+		<script src="/static/js/alpine.min.js" defer></script>
+	</head>
+		<body
+			class="h-full bg-base-200 text-base-content"
+			data-light-theme={ appTheme.LightTheme }
+			data-dark-theme={ appTheme.DarkTheme }
+			x-data="{
+				sidebar: true,
+				collapsed: false,
+				mobileMenu: false,
+				currentPath: window.location.pathname,
+				lightTheme: '',
+				darkTheme: '',
+				theme: '',
+				init() {
+					this.lightTheme = this.$el.dataset.lightTheme;
+					this.darkTheme = this.$el.dataset.darkTheme;
+					this.theme = localStorage.getItem('theme') || this.lightTheme;
+					document.documentElement.setAttribute('data-theme', this.theme);
+					this.handleResize();
+				window.addEventListener('resize', () => this.handleResize());
+				window.addEventListener('popstate', () => this.syncPath());
+				document.body.addEventListener('htmx:pushedIntoHistory', () => this.syncPath());
+				document.body.addEventListener('htmx:afterSwap', (event) => {
+					if (event.detail.target?.id === 'page-content') {
+						this.syncPath();
+					}
+				});
+				document.body.addEventListener('spur:setTitle', (event) => {
+					if (event.detail?.title) {
+						document.title = event.detail.title;
+					}
+				});
+			},
+			syncPath() {
+				this.currentPath = window.location.pathname;
+				this.mobileMenu = false;
+			},
+			isActive(path) {
+				if (path === '/') {
+					return this.currentPath === '/';
+				}
+				const matches = Array.from(document.querySelectorAll('[data-path]'))
+					.map((item) => item.dataset.path)
+					.filter((candidate) => candidate && candidate !== '/')
+					.filter((candidate) => this.currentPath === candidate || this.currentPath.startsWith(candidate + '/'))
+					.sort((a, b) => b.length - a.length);
+				return matches.length > 0 ? path === matches[0] : false;
+				},
+				isSectionActive(path) {
+					if (!path || path === '/') {
+						return this.currentPath === '/';
+					}
+					return this.currentPath === path || this.currentPath.startsWith(path + '/');
+				},
+				toggleTheme() {
+				this.theme = this.theme === this.lightTheme ? this.darkTheme : this.lightTheme;
+				document.documentElement.setAttribute('data-theme', this.theme);
+				localStorage.setItem('theme', this.theme);
+			},
+			handleResize() {
+				if (window.innerWidth < 1024) {
+					this.sidebar = false;
+					this.collapsed = false;
+				} else {
+					this.sidebar = true;
+				}
+			}
+		}"
+	>
+		<div id="global-loading" class="htmx-indicator pointer-events-none fixed inset-x-0 top-0 z-[80] h-1 bg-transparent" role="status" aria-label="Loading">
+			<div class="h-full w-full origin-left animate-pulse bg-accent shadow-[0_0_16px_oklch(var(--a)/0.55)]"></div>
+		</div>
+		<div class="flex h-full overflow-hidden">
+
+			<!-- Mobile overlay -->
+			<div
+				x-show="mobileMenu"
+				x-transition:enter="transition-opacity duration-200"
+				x-transition:enter-start="opacity-0"
+				x-transition:enter-end="opacity-100"
+				x-transition:leave="transition-opacity duration-200"
+				x-transition:leave-start="opacity-100"
+				x-transition:leave-end="opacity-0"
+				class="fixed inset-0 z-40 bg-black/50 lg:hidden"
+				@click="mobileMenu = false"
+			></div>
+
+			<!-- Sidebar -->
+			<aside
+				:class="{
+					'w-64': !collapsed,
+					'w-[72px]': collapsed,
+					'translate-x-0': sidebar || mobileMenu,
+					'-translate-x-full': !sidebar && !mobileMenu,
+					'fixed inset-y-0 left-0 z-50 lg:relative lg:z-auto': true
+				}"
+					class="flex flex-col border-r border-base-content/10 bg-base-100 text-base-content shadow-sm transition-all duration-200 ease-in-out"
+			>
+				<!-- Brand header -->
+				<div class="flex h-16 items-center justify-between border-b border-base-content/10 px-4">
+					<a href="/" class="flex items-center gap-3 overflow-hidden" hx-get="/" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading">
+						<span
+							class="flex h-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-base-content/10 p-1.5 shadow-sm transition-all duration-200"
+							:class="[collapsed ? 'w-10' : 'w-[168px]', theme === darkTheme ? 'bg-base-200/80' : 'bg-white']"
+						>
+							<img
+								src={ templ.SafeURL(appTheme.LightLogoPath) }
+								alt={ appTheme.ShortName }
+								class="h-full max-w-full object-contain transition-all duration-200"
+								x-show="theme !== darkTheme"
+							/>
+							<img
+								src={ templ.SafeURL(appTheme.DarkLogoPath) }
+								alt={ appTheme.ShortName }
+								class="h-full max-w-full object-contain transition-all duration-200"
+								x-show="theme === darkTheme"
+								style="display: none;"
+							/>
+						</span>
+					</a>
+					<!-- Collapse toggle (desktop only) -->
+					<button
+						type="button"
+						aria-label="Collapse sidebar"
+						:aria-expanded="(!collapsed).toString()"
+						class="hidden lg:flex h-7 w-7 items-center justify-center rounded-md text-base-content/55 hover:bg-base-200 hover:text-base-content transition-colors"
+						@click="collapsed = !collapsed"
+						x-show="!collapsed"
+					>
+						@Icon("chevron-left", "h-4 w-4")
+					</button>
+					<!-- Close button (mobile) -->
+					<button
+						type="button"
+						aria-label="Close menu"
+						class="flex lg:hidden h-7 w-7 items-center justify-center rounded-md text-base-content/60 hover:bg-base-200 hover:text-base-content"
+						@click="mobileMenu = false"
+					>
+						@Icon("x", "h-4 w-4")
+					</button>
+				</div>
+
+				<!-- Search -->
+				<div class="px-3 pt-4 pb-2" x-show="!collapsed">
+					<div class="relative">
+						<span class="absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40">
+							@Icon("search", "h-4 w-4")
+						</span>
+						<input
+							type="text"
+							placeholder="Search..."
+							class="input input-sm w-full border-base-content/10 bg-base-200/70 pl-9 text-sm text-base-content placeholder:text-base-content/40 focus:border-secondary focus:outline-none"
+						/>
+						<kbd class="absolute right-2 top-1/2 -translate-y-1/2 hidden sm:inline-flex h-5 items-center rounded border border-base-content/10 px-1.5 text-[10px] text-base-content/45 font-mono">⌘K</kbd>
+					</div>
+				</div>
+
+				<!-- Navigation -->
+				<nav class="flex-1 overflow-y-auto px-3 py-2 space-y-6 scrollbar-thin">
+					<!-- Home link -->
+					<div>
+						<a
+							href="/"
+							aria-label="Dashboard"
+							data-path="/"
+							class="group relative flex items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm font-medium transition-colors"
+							:class="isActive($el.dataset.path) ? 'border-secondary bg-secondary/10 text-secondary shadow-sm' : 'border-transparent text-base-content/65 hover:bg-base-200 hover:text-base-content'"
+							:aria-current="isActive($el.dataset.path) ? 'page' : null"
+							hx-get="/"
+							hx-target="#page-content"
+							hx-push-url="true"
+							hx-indicator="#global-loading"
+							@click="mobileMenu = false"
+						>
+							@Icon("home", "h-5 w-5 shrink-0")
+							<span :class="collapsed ? 'hidden' : ''">Dashboard</span>
+							<span
+								x-show="collapsed"
+								role="tooltip"
+								class="absolute left-full top-1/2 ml-3 -translate-y-1/2 rounded-md bg-base-100 px-2.5 py-1.5 text-xs font-medium text-base-content shadow-lg ring-1 ring-base-content/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50"
+							>
+								Dashboard
+							</span>
+						</a>
+					</div>
+
+					@NavGrouped(modules)
+				</nav>
+
+				<!-- Sidebar footer -->
+				<div class="border-t border-base-content/10 p-3 space-y-1">
+					<!-- Theme toggle -->
+					<button
+						type="button"
+						:aria-label="theme === lightTheme ? 'Switch to night mode' : 'Switch to day mode'"
+						class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-base-content/65 hover:bg-base-200 hover:text-base-content transition-colors"
+						@click="toggleTheme()"
+					>
+						<template x-if="theme === lightTheme">
+							@Icon("moon", "h-5 w-5 shrink-0")
+						</template>
+						<template x-if="theme === darkTheme">
+							@Icon("sun", "h-5 w-5 shrink-0")
+						</template>
+						<span :class="collapsed ? 'hidden' : ''">
+							<span x-text="theme === lightTheme ? 'Night mode' : 'Day mode'"></span>
+						</span>
+					</button>
+
+					<!-- User -->
+					<div x-data="{ userMenu: false }" class="relative">
+						<button
+							type="button"
+							aria-label="Open user menu"
+							:aria-expanded="userMenu.toString()"
+							class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-base-content/65 hover:bg-base-200 hover:text-base-content transition-colors"
+							@click="userMenu = !userMenu"
+						>
+							<div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-content text-xs font-semibold">
+								D
+							</div>
+							<span :class="collapsed ? 'hidden' : 'flex-1 text-left truncate'">Dinesh</span>
+							<span :class="collapsed ? 'hidden' : ''">
+								@Icon("chevron-down", "h-4 w-4")
+							</span>
+						</button>
+						<div
+							x-show="userMenu"
+							@click.away="userMenu = false"
+							x-transition:enter="transition duration-100"
+							x-transition:enter-start="opacity-0 scale-95"
+							x-transition:enter-end="opacity-100 scale-100"
+							x-transition:leave="transition duration-75"
+							x-transition:leave-start="opacity-100 scale-100"
+							x-transition:leave-end="opacity-0 scale-95"
+							class="absolute bottom-full left-0 mb-2 w-56 rounded-xl bg-base-100/90 shadow-xl ring-1 ring-base-content/10 py-1 z-50 backdrop-blur-xl"
+						>
+							<a href="/profile" class="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-base-200 transition-colors">
+								@Icon("user", "h-4 w-4 text-base-content/50")
+								Profile
+							</a>
+							<a href="/settings" class="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-base-200 transition-colors">
+								@Icon("settings", "h-4 w-4 text-base-content/50")
+								Settings
+							</a>
+							<div class="my-1 border-t border-base-content/10"></div>
+							<a href="/logout" class="flex items-center gap-2 px-4 py-2.5 text-sm text-error hover:bg-base-200 transition-colors">
+								@Icon("log-out", "h-4 w-4")
+								Sign out
+							</a>
+						</div>
+					</div>
+				</div>
+			</aside>
+
+			<!-- Main area -->
+			<div class="flex flex-1 flex-col overflow-hidden min-w-0">
+				@Topbar()
+				<main class="flex-1 overflow-y-auto">
+					<div id="page-content" class="p-4 sm:p-6 lg:p-8 max-w-[1440px]">
+						{ children... }
+					</div>
+				</main>
+			</div>
+		</div>
+	</body>
+	</html>
+}
+
+templ NavGrouped(modules []registry.WebModule) {
+	for _, group := range registry.GroupOrder {
+		if hasGroup(modules, group) {
+			<div x-data="{ open: true }" class="space-y-1">
+				<button
+					type="button"
+					:aria-expanded="open.toString()"
+					class="flex w-full items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-base-content/40 hover:text-base-content/60 transition-colors"
+					@click="open = !open"
+					x-show="!collapsed"
+				>
+					<span>{ groupLabel(group) }</span>
+					<span :class="open ? 'rotate-0' : '-rotate-90'" class="transition-transform duration-200">
+						@Icon("chevron-down", "h-3 w-3")
+					</span>
+				</button>
+				<div
+					x-show="open || collapsed"
+					x-transition:enter="transition duration-150 ease-out"
+					x-transition:enter-start="opacity-0 -translate-y-1"
+					x-transition:enter-end="opacity-100 translate-y-0"
+					x-transition:leave="transition duration-100 ease-in"
+					x-transition:leave-start="opacity-100 translate-y-0"
+					x-transition:leave-end="opacity-0 -translate-y-1"
+					class="space-y-1 mt-1"
+				>
+					for _, m := range modulesInGroup(modules, group) {
+						<div x-data="{ moduleOpen: true }" class="space-y-1">
+							<button
+								type="button"
+								aria-label={ m.Name }
+								:aria-expanded="moduleOpen.toString()"
+								data-path={ m.BasePath }
+								class="group relative flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm font-semibold transition-colors"
+								:class="isSectionActive($el.dataset.path) ? 'border-secondary bg-secondary/10 text-secondary shadow-sm' : 'border-transparent text-base-content/70 hover:bg-base-200 hover:text-base-content'"
+								@click="moduleOpen = !moduleOpen"
+							>
+								@Icon(m.Icon, "h-5 w-5 shrink-0 transition-colors")
+								<span :class="collapsed ? 'hidden' : ''" class="truncate">{ m.Name }</span>
+								<span :class="[collapsed ? 'hidden' : '', moduleOpen ? 'rotate-0' : '-rotate-90']" class="ml-auto transition-transform duration-200">
+									@Icon("chevron-down", "h-4 w-4")
+								</span>
+								<span
+									x-show="collapsed"
+									role="tooltip"
+									class="absolute left-full top-1/2 ml-3 -translate-y-1/2 rounded-md bg-base-100 px-2.5 py-1.5 text-xs font-medium text-base-content shadow-lg ring-1 ring-base-content/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50"
+								>
+									{ m.Name }
+								</span>
+							</button>
+							<div x-show="moduleOpen && !collapsed" x-transition:enter="transition duration-150 ease-out" x-transition:enter-start="opacity-0 -translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="ml-5 space-y-0.5 border-l border-base-content/10 pl-3">
+								for _, item := range m.NavItems {
+									<a
+										href={ templ.SafeURL(item.Path) }
+										aria-label={ item.Label }
+										data-path={ item.Path }
+										class="group flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors"
+										:class="isActive($el.dataset.path) ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/60 hover:bg-base-200 hover:text-base-content'"
+										:aria-current="isActive($el.dataset.path) ? 'page' : null"
+										hx-get={ item.Path }
+										hx-target="#page-content"
+										hx-push-url="true"
+										hx-indicator="#global-loading"
+										@click="mobileMenu = false"
+									>
+										<span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="isActive($el.dataset.path) ? 'bg-secondary' : 'bg-base-content/25'"></span>
+										<span class="truncate">{ item.Label }</span>
+										if item.Badge != "" {
+											<span class="ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-medium text-accent-content">
+												{ item.Badge }
+											</span>
+										}
+									</a>
+								}
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+	}
+}
+
+templ Topbar() {
+	<header class="flex h-14 items-center justify-between border-b border-base-content/10 bg-base-100/85 px-4 sm:px-6 shrink-0 backdrop-blur-xl">
+		<div class="flex items-center gap-3">
+			<!-- Mobile menu -->
+			<button
+				type="button"
+				aria-label="Open menu"
+				:aria-expanded="mobileMenu.toString()"
+				class="flex lg:hidden h-9 w-9 items-center justify-center rounded-lg hover:bg-base-200 transition-colors"
+				@click="mobileMenu = true"
+			>
+				@Icon("menu", "h-5 w-5")
+			</button>
+			<!-- Expand sidebar (collapsed desktop) -->
+			<button
+				type="button"
+				aria-label="Expand sidebar"
+				:aria-expanded="(!collapsed).toString()"
+				class="hidden lg:flex h-9 w-9 items-center justify-center rounded-lg hover:bg-base-200 transition-colors"
+				@click="collapsed = !collapsed"
+				x-show="collapsed"
+			>
+				@Icon("menu", "h-5 w-5")
+			</button>
+		</div>
+
+		<div class="flex items-center gap-2">
+			<!-- Notification bell -->
+			<button type="button" aria-label="Notifications" class="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-base-200 transition-colors relative">
+				@Icon("bell", "h-5 w-5 text-base-content/60")
+				<!-- Dot indicator -->
+				<span class="absolute top-2 right-2 h-2 w-2 rounded-full bg-primary ring-2 ring-base-100"></span>
+			</button>
+		</div>
+	</header>
+}

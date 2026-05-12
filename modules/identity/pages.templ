@@ -1,0 +1,1369 @@
+package identity
+
+import "github.com/ranakdinesh/spur-web/internal/auth"
+
+templ usersPage(data usersPageData) {
+	<div id="identity-users-page" class="space-y-5">
+		<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+				<h1 class="mt-2 text-3xl font-bold text-base-content">Users</h1>
+			</div>
+			<div class="flex flex-wrap items-center gap-3">
+				<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('create-user-modal').showModal()">
+					@authIcon("plus", "h-4 w-4")
+					Create User
+				</button>
+			</div>
+		</div>
+
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ data.ErrorMessage }</span>
+			</div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ data.SuccessMessage }</span>
+			</div>
+		}
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 shadow-sm">
+			<div class="flex flex-col gap-3 border-b border-base-content/10 p-4 xl:flex-row xl:items-center xl:justify-between">
+				<div class="flex flex-wrap items-center gap-3">
+					<h2 class="text-base font-semibold text-base-content">Users List</h2>
+					<span class="rounded-full bg-base-200 px-2.5 py-1 text-xs font-medium text-base-content/60">{ len(data.Users) } visible</span>
+					<span class="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">{ activeUsers(data.Users) } active</span>
+					if lockedUsers(data.Users) > 0 {
+						<span class="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">{ lockedUsers(data.Users) } locked</span>
+					}
+				</div>
+				<form
+					method="get"
+					action="/identity/users"
+					hx-get="/identity/users"
+					hx-target="#identity-users-page"
+					hx-swap="outerHTML"
+					class="flex w-full flex-col gap-2 sm:flex-row xl:w-auto"
+				>
+					<input
+						type="search"
+						name="q"
+						value={ data.Query }
+						placeholder="Search users"
+						class="input input-bordered input-sm w-full sm:w-72"
+					/>
+					<button type="submit" class="btn btn-secondary btn-sm">Search</button>
+				</form>
+			</div>
+
+			if len(data.Users) == 0 {
+				<div class="p-10 text-center">
+					<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-base-200">
+						@authIcon("users", "h-7 w-7 text-base-content/45")
+					</div>
+					<h3 class="mt-4 text-base font-semibold text-base-content">No users found</h3>
+					<p class="mx-auto mt-2 max-w-md text-sm text-base-content/55">
+						Create a tenant user from the Create User screen, or clear the search filter to see the full directory.
+					</p>
+				</div>
+			} else {
+				<div class="overflow-x-auto">
+					<table class="table">
+						<thead class="bg-base-200/70 text-xs uppercase text-base-content/55">
+							<tr>
+								<th>Name</th>
+								<th>Email</th>
+								<th>Created Date</th>
+								<th>Role</th>
+								<th>Status</th>
+								<th class="text-right">Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, user := range data.Users {
+								@userRow(user, data.CurrentUser)
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+		@createUserInlineModal(data.CreateData)
+		@userActionMessageModal()
+	</div>
+}
+
+templ userRow(user auth.IdentityUser, current *auth.CurrentUser) {
+	<tr class="hover:bg-base-200/40">
+		<td>
+			<div class="flex items-center gap-3">
+				<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary/15 text-sm font-semibold text-secondary">
+					{ initials(user) }
+				</div>
+				<div>
+					<div class="font-semibold text-base-content">{ fullName(user) }</div>
+					if user.Mobile != "" {
+						<div class="text-xs text-base-content/50">{ user.Mobile }</div>
+					}
+				</div>
+			</div>
+		</td>
+		<td class="text-sm text-base-content/65">{ user.Email }</td>
+		<td class="text-sm text-base-content/60">{ formattedDate(user.CreatedAt) }</td>
+		<td>
+			<span class={ accessBadgeClass(user) }>{ accessLabel(user) }</span>
+		</td>
+		<td>
+			<span class={ statusClass(user) }>{ statusLabel(user) }</span>
+		</td>
+		<td>
+			<div class="flex justify-end gap-1">
+				<button type="button" title="Roles and permissions" aria-label="Roles and permissions" data-action-title="Roles and permissions" data-action-message={ "Role assignment and permission review for " + fullName(user) + " is not wired in the frontend yet. Backend role assignment routes exist and this action will open that workflow once the user-role screen is completed." } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+					@authIcon("shield", "h-4 w-4")
+				</button>
+				if canManageUser(current, user) {
+					<a title="Update profile" aria-label="Update profile" href={ templ.SafeURL("/identity/users/" + user.ID + "/edit") } hx-get={ "/identity/users/" + user.ID + "/edit" } hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost btn-square btn-sm">
+						@authIcon("edit", "h-4 w-4")
+					</a>
+					<a title="Reset password" aria-label="Reset password" href={ templ.SafeURL("/identity/users/" + user.ID + "/reset-password") } hx-get={ "/identity/users/" + user.ID + "/reset-password" } hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost btn-square btn-sm">
+						@authIcon("key", "h-4 w-4")
+					</a>
+					<form method="post" action={ "/identity/users/" + user.ID + "/lock" } hx-post={ "/identity/users/" + user.ID + "/lock" } hx-target="#identity-users-page" hx-swap="outerHTML">
+						if user.IsLocked {
+							<input type="hidden" name="is_locked" value="false"/>
+							<button type="submit" title="Unlock user" aria-label="Unlock user" class="btn btn-ghost btn-square btn-sm">@authIcon("unlock", "h-4 w-4")</button>
+						} else {
+							<input type="hidden" name="is_locked" value="true"/>
+							<button type="submit" title="Lock user" aria-label="Lock user" class="btn btn-ghost btn-square btn-sm">@authIcon("lock", "h-4 w-4")</button>
+						}
+					</form>
+				} else {
+					<button type="button" title="Update profile" aria-label="Update profile" data-action-title="Update unavailable" data-action-message={ protectedUserActionMessage(user, "update profile") } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+						@authIcon("edit", "h-4 w-4")
+					</button>
+					<button type="button" title="Reset password" aria-label="Reset password" data-action-title="Reset unavailable" data-action-message={ protectedUserActionMessage(user, "reset password") } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+						@authIcon("key", "h-4 w-4")
+					</button>
+					<button type="button" title="Lock user" aria-label="Lock user" data-action-title="Lock unavailable" data-action-message={ protectedUserActionMessage(user, "lock or unlock") } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+						@authIcon("lock", "h-4 w-4")
+					</button>
+				}
+				<button type="button" title="Delete user" aria-label="Delete user" data-action-title="Delete user" data-action-message={ deleteUserActionMessage(user) } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm text-error">
+					@authIcon("trash", "h-4 w-4")
+				</button>
+			</div>
+		</td>
+	</tr>
+}
+
+templ userActionMessageModal() {
+	<dialog id="user-action-message-modal" class="modal">
+		<div class="modal-box max-w-md rounded-xl border border-base-content/10">
+			<div class="flex items-start justify-between gap-4">
+				<div>
+					<h2 id="user-action-message-title" class="text-lg font-semibold text-base-content">Action unavailable</h2>
+					<p id="user-action-message-body" class="mt-2 text-sm leading-6 text-base-content/65"></p>
+				</div>
+				<button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close message" onclick="document.getElementById('user-action-message-modal').close()">
+					@authIcon("x", "h-4 w-4")
+				</button>
+			</div>
+			<div class="modal-action">
+				<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('user-action-message-modal').close()">OK</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop">
+			<button>close</button>
+		</form>
+	</dialog>
+	<script>
+		window.openUserActionMessage = function (title, message) {
+			var modal = document.getElementById('user-action-message-modal');
+			var titleNode = document.getElementById('user-action-message-title');
+			var bodyNode = document.getElementById('user-action-message-body');
+			if (titleNode) titleNode.textContent = title || 'Action unavailable';
+			if (bodyNode) bodyNode.textContent = message || 'This action is not available yet.';
+			if (modal) modal.showModal();
+		}
+		window.openUserActionMessageFromButton = function (button) {
+			window.openUserActionMessage(button.dataset.actionTitle, button.dataset.actionMessage);
+		}
+	</script>
+}
+
+templ createUserInlineModal(data userCreatePageData) {
+	<dialog id="create-user-modal" class="modal">
+		<div class="modal-box w-full max-w-4xl rounded-xl border border-base-content/10 p-0">
+			<div class="flex items-center justify-between border-b border-base-content/10 px-6 py-4">
+				<div>
+					<h2 class="text-lg font-semibold text-base-content">Create User</h2>
+				</div>
+				<button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close create user" onclick="document.getElementById('create-user-modal').close()">
+					@authIcon("x", "h-4 w-4")
+				</button>
+			</div>
+			<form
+				method="post"
+				action="/identity/users/new"
+				hx-post="/identity/users/new"
+				hx-target="#identity-users-page"
+				hx-swap="outerHTML"
+				x-data={ createUserAlpine(data.Form) }
+				class="space-y-5 p-6"
+			>
+				<input type="hidden" name="return_to" value="users"/>
+				if data.ErrorMessage != "" {
+					<div class="alert alert-error shadow-sm">
+						<span>{ data.ErrorMessage }</span>
+					</div>
+				}
+				<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+					if data.CurrentUser != nil && data.CurrentUser.IsSuperAdmin {
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Create as</span></div>
+							<select name="mode" x-model="mode" class="select select-bordered">
+								<option value="admin" selected?={ data.Form.Mode == "admin" }>Administration user</option>
+								<option value="tenant_user" selected?={ data.Form.Mode == "tenant_user" }>Tenant user</option>
+							</select>
+						</label>
+					} else {
+						<input type="hidden" name="mode" value="tenant_user"/>
+					}
+					<details class="dropdown dropdown-end">
+						<summary class="btn btn-ghost btn-circle btn-sm" aria-label="User type information">i</summary>
+						<div class="dropdown-content z-20 mt-2 w-80 rounded-lg border border-base-content/10 bg-base-100 p-4 text-sm leading-6 text-base-content/65 shadow-xl">
+							<p><strong>Administration user:</strong> platform-side user in the current admin tenant.</p>
+							<p class="mt-2"><strong>Tenant user:</strong> requires a selected tenant. New tenant admins are created from Tenants.</p>
+						</div>
+					</details>
+				</div>
+
+				if data.CurrentUser != nil && data.CurrentUser.IsSuperAdmin {
+					<div x-show={ tenantUserUnsupportedExpr(data.CurrentUser) } class="rounded-lg border border-warning/25 bg-warning/10 px-4 py-3 text-sm text-base-content/70">
+						Tenant user creation needs a tenant selected. Cross-tenant creation is pending backend support.
+					</div>
+				}
+
+				<div class="grid gap-4 sm:grid-cols-2">
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">First name</span></div>
+						<input name="first_name" value={ data.Form.FirstName } autocomplete="given-name" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Last name</span></div>
+						<input name="last_name" value={ data.Form.LastName } autocomplete="family-name" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Email</span></div>
+						<input type="email" name="email" value={ data.Form.Email } placeholder="name@example.com" autocomplete="email" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Mobile</span></div>
+						<input name="mobile" value={ data.Form.Mobile } placeholder="+911234567890" autocomplete="tel" class="input input-bordered"/>
+					</label>
+					<label class="form-control sm:col-span-2">
+						<div class="label py-1"><span class="label-text text-xs">Temporary password</span></div>
+						<input type="password" name="password" autocomplete="new-password" class="input input-bordered"/>
+					</label>
+				</div>
+
+				<div class="space-y-4 rounded-lg border border-base-content/10 p-4">
+					if data.CurrentUser != nil && data.CurrentUser.IsSuperAdmin {
+						<label x-show="mode === 'tenant_user'" class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Tenant</span></div>
+							<select x-bind:name="mode === 'tenant_user' ? 'tenant_id' : ''" x-model="tenantId" class="select select-bordered">
+								<option value="">Select tenant</option>
+								for _, tenant := range data.Tenants {
+									<option value={ tenant.ID } selected?={ data.Form.TenantID == tenant.ID }>{ tenantOptionLabel(tenant) }</option>
+								}
+							</select>
+						</label>
+						<input x-show="mode === 'admin'" type="hidden" x-bind:name="mode === 'admin' ? 'tenant_id' : ''" value={ data.CurrentUser.TenantID }/>
+					} else if data.CurrentUser != nil {
+						<input type="hidden" name="tenant_id" value={ data.CurrentUser.TenantID }/>
+					}
+
+					if hasSelectableRoles(data.Roles) {
+						<div class="grid gap-3 md:grid-cols-2">
+							for _, role := range data.Roles {
+								if roleSelectable(role) {
+									<label class="flex items-start gap-3 rounded-lg border border-base-content/10 p-3 hover:bg-base-200/60" x-show={ roleVisibilityExpr(role, data.CurrentUser) }>
+										<input type="checkbox" name="role_codes" value={ roleOptionCode(role) } checked?={ roleSelected(data.Form.RoleCodes, role) } class="checkbox checkbox-secondary checkbox-sm mt-0.5"/>
+										<span>
+											<span class="block text-sm font-medium text-base-content">{ role.Name }</span>
+											<span class="mt-0.5 block text-xs text-base-content/55">{ roleCode(role) } · Tenant { shortID(role.TenantID) }</span>
+										</span>
+									</label>
+								}
+							}
+						</div>
+					}
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Additional role codes</span></div>
+						<input name="role_codes_text" value={ data.Form.RoleText } placeholder="Member Login, support.agent" class="input input-bordered"/>
+					</label>
+				</div>
+
+				<div class="flex flex-wrap justify-end gap-3 border-t border-base-content/10 pt-4">
+					<button type="button" class="btn btn-ghost" onclick="document.getElementById('create-user-modal').close()">Cancel</button>
+					<button type="submit" class="btn btn-secondary" x-bind:disabled={ createUserSubmitDisabledExpr(data.CurrentUser) }>
+						Create user
+					</button>
+				</div>
+			</form>
+		</div>
+		<form method="dialog" class="modal-backdrop">
+			<button>close</button>
+		</form>
+	</dialog>
+	if data.ErrorMessage != "" {
+		<script>
+			setTimeout(function () {
+				var modal = document.getElementById('create-user-modal');
+				if (modal && !modal.open) modal.showModal();
+			}, 0);
+		</script>
+	}
+}
+
+templ tenantsPage(data tenantsPageData) {
+	<div id="identity-tenants-page" class="space-y-5">
+		<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+				<h1 class="mt-2 text-3xl font-bold text-base-content">Tenants</h1>
+			</div>
+			<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('create-tenant-modal').showModal()">
+				@authIcon("plus", "h-4 w-4")
+				Create Tenant
+			</button>
+		</div>
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm"><span>{ data.ErrorMessage }</span></div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm"><span>{ data.SuccessMessage }</span></div>
+		}
+		<section class="rounded-xl border border-base-content/10 bg-base-100 shadow-sm">
+			<div class="flex flex-col gap-3 border-b border-base-content/10 p-4 xl:flex-row xl:items-center xl:justify-between">
+				<div class="flex flex-wrap items-center gap-3">
+					<h2 class="text-base font-semibold text-base-content">Tenants List</h2>
+					<span class="rounded-full bg-base-200 px-2.5 py-1 text-xs font-medium text-base-content/60">{ len(data.Tenants) } visible</span>
+					<span class="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">{ totalTenantUsers(data.TenantStats) } users</span>
+					<span class="rounded-full bg-secondary/10 px-2.5 py-1 text-xs font-medium text-secondary">{ totalTenantAdmins(data.TenantStats) } admins</span>
+				</div>
+				<form method="get" action="/identity/tenants" hx-get="/identity/tenants" hx-target="#identity-tenants-page" hx-swap="outerHTML" class="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
+					<input type="search" name="q" value={ data.Query } placeholder="Search tenants" class="input input-bordered input-sm w-full sm:w-72"/>
+					<button type="submit" class="btn btn-secondary btn-sm">Search</button>
+				</form>
+			</div>
+			if len(data.Tenants) == 0 {
+				<div class="p-10 text-center">
+					<h3 class="text-base font-semibold text-base-content">No tenants found</h3>
+				</div>
+			} else {
+				<div class="overflow-x-auto">
+					<table class="table">
+						<thead class="bg-base-200/70 text-xs uppercase text-base-content/55">
+							<tr>
+								<th>Tenant</th>
+								<th>Kind</th>
+								<th>Plan</th>
+								<th>Users</th>
+								<th>Modules</th>
+								<th>Created Date</th>
+								<th class="text-right">Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, tenant := range data.Tenants {
+								@tenantRow(tenant, data)
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+		@createTenantModal()
+		for _, tenant := range data.Tenants {
+			@tenantModulesModal(tenant, data.Modules, data.TenantModules[tenant.ID])
+		}
+		@userActionMessageModal()
+	</div>
+}
+
+templ tenantRow(tenant auth.IdentityTenant, data tenantsPageData) {
+	<tr class="hover:bg-base-200/40">
+		<td>
+			<div class="flex items-center gap-3">
+				<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary/15 text-sm font-semibold text-secondary">
+					{ initialsFromText(tenant.Name, "T") }
+				</div>
+				<div>
+					<div class="font-semibold text-base-content">{ tenant.Name }</div>
+					<div class="text-xs text-base-content/50">{ shortID(tenant.ID) }</div>
+				</div>
+			</div>
+		</td>
+		<td><span class="badge badge-outline">{ tenant.Kind }</span></td>
+		<td class="text-sm text-base-content/60">{ tenantPlanLabel(tenant) }</td>
+		<td class="text-sm text-base-content/65">{ tenantStatsFor(data.TenantStats, tenant.ID).TotalUsers } users · { tenantStatsFor(data.TenantStats, tenant.ID).TenantAdmins } admins</td>
+		<td class="text-sm text-base-content/65">{ tenantEnabledModuleCount(data.TenantModules, tenant.ID) } enabled</td>
+		<td class="text-sm text-base-content/60">{ formattedDate(tenant.CreatedAt) }</td>
+		<td>
+			<div class="flex justify-end gap-1">
+				<button type="button" title="Assign modules" aria-label="Assign modules" data-modal-id={ "tenant-modules-" + tenant.ID } onclick="document.getElementById(this.dataset.modalId).showModal()" class="btn btn-ghost btn-square btn-sm">
+					@authIcon("grid", "h-4 w-4")
+				</button>
+				<button type="button" title="Tenant users" aria-label="Tenant users" data-action-title="Tenant users" data-action-message={ "Tenant drilldown for " + tenant.Name + " will show tenant admins and users once the dedicated tenant users screen is completed." } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+					@authIcon("users", "h-4 w-4")
+				</button>
+				<button type="button" title="Tenant admin role" aria-label="Tenant admin role" data-action-title="Tenant Admin role" data-action-message={ tenantAdminRoleMessage(tenant, data.TenantStats) } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">
+					@authIcon("shield", "h-4 w-4")
+				</button>
+			</div>
+		</td>
+	</tr>
+}
+
+templ createTenantModal() {
+	<dialog id="create-tenant-modal" class="modal">
+		<div class="modal-box w-full max-w-2xl rounded-xl border border-base-content/10 p-0">
+			<div class="flex items-center justify-between border-b border-base-content/10 px-6 py-4">
+				<h2 class="text-lg font-semibold text-base-content">Create Tenant</h2>
+				<button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close create tenant" onclick="document.getElementById('create-tenant-modal').close()">@authIcon("x", "h-4 w-4")</button>
+			</div>
+			<form method="post" action="/identity/tenants/new" hx-post="/identity/tenants/new" hx-target="#identity-tenants-page" hx-swap="outerHTML" class="space-y-4 p-6">
+				<div class="rounded-lg border border-base-content/10 p-4">
+					<h3 class="mb-3 text-sm font-semibold text-base-content">Tenant</h3>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Tenant name</span></div>
+						<input name="name" placeholder="Acme Security Pvt Ltd" class="input input-bordered"/>
+					</label>
+				</div>
+				<div class="rounded-lg border border-base-content/10 p-4">
+					<h3 class="mb-3 text-sm font-semibold text-base-content">First tenant admin</h3>
+					<div class="grid gap-4 sm:grid-cols-2">
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">First name</span></div>
+							<input name="first_name" autocomplete="given-name" class="input input-bordered"/>
+						</label>
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Last name</span></div>
+							<input name="last_name" autocomplete="family-name" class="input input-bordered"/>
+						</label>
+					</div>
+					<div class="mt-4 grid gap-4 sm:grid-cols-2">
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Email</span></div>
+							<input type="email" name="email" placeholder="admin@example.com" autocomplete="email" class="input input-bordered"/>
+						</label>
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Mobile</span></div>
+							<input name="mobile" placeholder="+911234567890" autocomplete="tel" class="input input-bordered"/>
+						</label>
+					</div>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Temporary password</span></div>
+						<input type="password" name="password" autocomplete="new-password" class="input input-bordered"/>
+					</label>
+				</div>
+				<div class="flex justify-end gap-3 border-t border-base-content/10 pt-4">
+					<button type="button" class="btn btn-ghost" onclick="document.getElementById('create-tenant-modal').close()">Cancel</button>
+					<button type="submit" class="btn btn-secondary">Create tenant</button>
+				</div>
+			</form>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button>close</button></form>
+	</dialog>
+}
+
+templ tenantModulesModal(tenant auth.IdentityTenant, modules []auth.IdentityModule, enabled []auth.IdentityModule) {
+	<dialog id={ "tenant-modules-" + tenant.ID } class="modal">
+		<div class="modal-box w-full max-w-4xl rounded-xl border border-base-content/10 p-0">
+			<div class="flex items-center justify-between border-b border-base-content/10 px-6 py-4">
+				<div>
+					<h2 class="text-lg font-semibold text-base-content">Assign Modules</h2>
+					<p class="mt-1 text-sm text-base-content/55">{ tenant.Name }</p>
+				</div>
+				<button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close assign modules" data-modal-id={ "tenant-modules-" + tenant.ID } onclick="document.getElementById(this.dataset.modalId).close()">@authIcon("x", "h-4 w-4")</button>
+			</div>
+			<div class="space-y-3 p-6">
+				if len(modules) == 0 {
+					<div class="rounded-lg bg-base-200/60 p-5 text-sm text-base-content/60">No modules are registered yet.</div>
+				} else {
+					for _, module := range modules {
+						@tenantModuleToggleRow(tenant, module, moduleEnabledForTenant(enabled, module.ID))
+					}
+				}
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button>close</button></form>
+	</dialog>
+}
+
+templ tenantModuleToggleRow(tenant auth.IdentityTenant, module auth.IdentityModule, enabled bool) {
+	<form method="post" action={ templ.SafeURL("/identity/tenants/" + tenant.ID + "/modules/" + module.ID + "/toggle") } hx-post={ "/identity/tenants/" + tenant.ID + "/modules/" + module.ID + "/toggle" } hx-target="#identity-tenants-page" hx-swap="outerHTML" class="flex flex-col gap-3 rounded-lg border border-base-content/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+		<input type="hidden" name="enabled" value={ boolString(enabled) }/>
+		<div class="flex items-start gap-3">
+			<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary/15 text-sm font-semibold text-secondary">{ moduleInitials(module) }</div>
+			<div>
+				<p class="text-sm font-semibold text-base-content">{ module.Name }</p>
+				<p class="mt-1 text-xs text-base-content/55">{ module.Code }</p>
+			</div>
+		</div>
+		if enabled {
+			<button type="submit" class="btn btn-outline btn-sm">Disable</button>
+		} else {
+			<button type="submit" class="btn btn-secondary btn-sm">Enable</button>
+		}
+	</form>
+}
+
+templ modulesPage(data modulesPageData) {
+	<div id="identity-modules-page" class="space-y-5">
+		<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+				<h1 class="mt-2 text-3xl font-bold text-base-content">Modules</h1>
+			</div>
+			<form method="post" action="/identity/modules/sync" hx-post="/identity/modules/sync" hx-target="#identity-modules-page" hx-swap="outerHTML">
+				<button type="submit" class="btn btn-secondary btn-sm">
+					@authIcon("refresh", "h-4 w-4")
+					Sync modules
+				</button>
+			</form>
+		</div>
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm"><span>{ data.ErrorMessage }</span></div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm"><span>{ data.SuccessMessage }</span></div>
+		}
+		<section class="rounded-xl border border-base-content/10 bg-base-100 shadow-sm">
+			<div class="flex flex-col gap-3 border-b border-base-content/10 p-4 xl:flex-row xl:items-center xl:justify-between">
+				<div class="flex flex-wrap items-center gap-3">
+					<h2 class="text-base font-semibold text-base-content">Detected Modules</h2>
+					<span class="rounded-full bg-base-200 px-2.5 py-1 text-xs font-medium text-base-content/60">{ len(data.Modules) } visible</span>
+				</div>
+				<form method="get" action="/identity/modules" hx-get="/identity/modules" hx-target="#identity-modules-page" hx-swap="outerHTML" class="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
+					<input type="search" name="q" value={ data.Query } placeholder="Search modules" class="input input-bordered input-sm w-full sm:w-72"/>
+					<button type="submit" class="btn btn-secondary btn-sm">Search</button>
+				</form>
+			</div>
+			if len(data.Modules) == 0 {
+				<div class="p-10 text-center"><h3 class="text-base font-semibold text-base-content">No modules found</h3></div>
+			} else {
+				<div class="overflow-x-auto">
+					<table class="table">
+						<thead class="bg-base-200/70 text-xs uppercase text-base-content/55">
+							<tr>
+								<th>Module</th>
+								<th>Group</th>
+								<th>Code</th>
+								<th>Permissions</th>
+								<th>Identity</th>
+								<th class="text-right">Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, module := range data.Modules {
+								@moduleRow(module)
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+		@userActionMessageModal()
+	</div>
+}
+
+templ moduleRow(module moduleCatalogItem) {
+	<tr class="hover:bg-base-200/40">
+		<td>
+			<div class="flex items-center gap-3">
+				<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary/15 text-sm font-semibold text-secondary">{ moduleCatalogInitials(module) }</div>
+				<div class="font-semibold text-base-content">{ module.Name }</div>
+			</div>
+		</td>
+		<td><span class="badge badge-outline">{ module.Group }</span></td>
+		<td><code class="rounded bg-base-200 px-2 py-1 text-xs text-base-content/65">{ module.Code }</code></td>
+		<td class="text-sm text-base-content/65">{ module.SyncedPermissionCount } / { module.PermissionCount } synced</td>
+		<td>
+			if module.Synced && module.SyncedPermissionCount >= module.PermissionCount {
+				<span class="badge badge-success">Synced</span>
+			} else if module.Synced {
+				<span class="badge badge-warning">Partial</span>
+			} else {
+				<span class="badge badge-outline">Detected</span>
+			}
+		</td>
+		<td>
+			<div class="flex justify-end gap-1">
+				<button type="button" title="View module" aria-label="View module" data-action-title={ module.Name } data-action-message={ moduleCatalogDescription(module) } onclick="openUserActionMessageFromButton(this)" class="btn btn-ghost btn-square btn-sm">@authIcon("shield", "h-4 w-4")</button>
+				<a title="Permissions" aria-label="Permissions" href="/identity/permissions" hx-get="/identity/permissions" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost btn-square btn-sm">@authIcon("key", "h-4 w-4")</a>
+			</div>
+		</td>
+	</tr>
+}
+
+templ rolesPage(data rolesPageData) {
+	<div id="identity-roles-page" class="space-y-6">
+			<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+					<h1 class="mt-2 text-3xl font-bold text-base-content">Roles</h1>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('create-role-modal').showModal()">
+						@authIcon("plus", "h-4 w-4")
+						Create Role
+					</button>
+				</div>
+			</div>
+
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ data.ErrorMessage }</span>
+			</div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ data.SuccessMessage }</span>
+			</div>
+		}
+
+		<div class="grid gap-3 md:grid-cols-3">
+			@metricCard("Visible roles", len(data.Roles), "key", "primary")
+			@metricCard("System roles", systemRoles(data.Roles), "shield", "warning")
+			@metricCard("Custom roles", customRoles(data.Roles), "users", "secondary")
+		</div>
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 shadow-sm">
+			<div class="flex flex-col gap-3 border-b border-base-content/10 p-4 md:flex-row md:items-center md:justify-between">
+				<div>
+					<h2 class="text-lg font-semibold text-base-content">Role Directory</h2>
+					<p class="mt-1 text-sm text-base-content/55">System roles are protected. Custom roles can be created from the module permissions available to this tenant.</p>
+				</div>
+				<form
+					method="get"
+					action="/identity/roles"
+					hx-get="/identity/roles"
+					hx-target="#identity-roles-page"
+					hx-swap="outerHTML"
+					class="flex w-full gap-2 md:w-auto"
+				>
+					<input
+						type="search"
+						name="q"
+						value={ data.Query }
+						placeholder="Search roles"
+						class="input input-bordered input-sm w-full md:w-72"
+					/>
+					<button type="submit" class="btn btn-secondary btn-sm">Search</button>
+				</form>
+			</div>
+
+			if len(data.Roles) == 0 {
+				<div class="p-10 text-center">
+					<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-base-200">
+						@authIcon("key", "h-7 w-7 text-base-content/45")
+					</div>
+					<h3 class="mt-4 text-base font-semibold text-base-content">No roles found</h3>
+					<p class="mx-auto mt-2 max-w-md text-sm text-base-content/55">
+						Create a custom role, instantiate a module template, or clear the search filter to see the full role directory.
+					</p>
+				</div>
+			} else {
+				<div class="overflow-x-auto">
+					<table class="table">
+						<thead>
+							<tr>
+								<th>Role</th>
+								<th>Code</th>
+								<th>Tenant</th>
+								<th>Type</th>
+								<th>Created</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, role := range data.Roles {
+								<tr>
+									<td>
+										<div>
+											<div class="font-semibold text-base-content">{ role.Name }</div>
+											<div class="mt-1 max-w-xl text-xs leading-5 text-base-content/55">{ roleDescription(role) }</div>
+										</div>
+									</td>
+									<td><code class="rounded bg-base-200 px-2 py-1 text-xs text-base-content/65">{ roleCode(role) }</code></td>
+									<td><code class="rounded bg-base-200 px-2 py-1 text-xs text-base-content/65">{ shortID(role.TenantID) }</code></td>
+									<td><span class={ roleTypeClass(role) }>{ roleTypeLabel(role) }</span></td>
+									<td class="text-sm text-base-content/60">{ formattedRoleDate(role.CreatedAt) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+		@createRoleInlineModal(data.CreateData)
+	</div>
+}
+
+templ createRoleInlineModal(data roleFormPageData) {
+	<dialog id="create-role-modal" class="modal">
+		<div class="modal-box w-full max-w-4xl rounded-xl border border-base-content/10 p-0">
+			<div class="flex items-center justify-between border-b border-base-content/10 px-6 py-4">
+				<h2 class="text-lg font-semibold text-base-content">Create Role</h2>
+				<button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close create role" onclick="document.getElementById('create-role-modal').close()">@authIcon("x", "h-4 w-4")</button>
+			</div>
+			<form method="post" action="/identity/roles/new" hx-post="/identity/roles/new" hx-target="#identity-roles-page" hx-swap="outerHTML" class="space-y-5 p-6">
+				<input type="hidden" name="return_to" value="roles"/>
+				if data.ErrorMessage != "" {
+					<div class="alert alert-error shadow-sm"><span>{ data.ErrorMessage }</span></div>
+				}
+				<div class="grid gap-4 md:grid-cols-2">
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Role name</span></div>
+						<input name="name" value={ data.Form.Name } placeholder="Tenant Admin" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Role code</span></div>
+						<input name="code" value={ data.Form.Code } placeholder="TENANT_ADMIN" class="input input-bordered"/>
+					</label>
+				</div>
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">Description</span></div>
+					<textarea name="description" class="textarea textarea-bordered min-h-20" placeholder="Full tenant administration across assigned modules.">{ data.Form.Description }</textarea>
+				</label>
+				if len(data.Permissions) > 0 {
+					<div class="max-h-72 overflow-y-auto rounded-lg border border-base-content/10 p-3">
+						<div class="grid gap-3 md:grid-cols-2">
+							for _, group := range groupedPermissions(data.Permissions) {
+								<div class="rounded-lg border border-base-content/10 p-3">
+									<div class="mb-2 flex items-center justify-between gap-3">
+										<h3 class="text-sm font-semibold text-base-content">{ moduleLabel(group.Module) }</h3>
+										<span class="badge badge-ghost">{ len(group.Permissions) }</span>
+									</div>
+									<div class="space-y-2">
+										for _, permission := range group.Permissions {
+											<label class="flex items-start gap-3 rounded-md p-2 hover:bg-base-200/70">
+												<input type="checkbox" name="permission_ids" value={ permission.ID } checked?={ permissionSelected(data.Form.PermissionIDs, permission.ID) } class="checkbox checkbox-secondary checkbox-sm mt-0.5"/>
+												<span>
+													<span class="block text-sm font-medium text-base-content">{ permissionKey(permission) }</span>
+													if permission.Description != "" {
+														<span class="mt-0.5 block text-xs leading-5 text-base-content/55">{ permission.Description }</span>
+													}
+												</span>
+											</label>
+										}
+									</div>
+								</div>
+							}
+						</div>
+					</div>
+				} else {
+					<div class="rounded-lg bg-base-200/60 p-4 text-sm text-base-content/60">No permissions are available yet. Sync modules as a super admin, then assign modules to the tenant.</div>
+				}
+				<div class="flex justify-end gap-3 border-t border-base-content/10 pt-4">
+					<button type="button" class="btn btn-ghost" onclick="document.getElementById('create-role-modal').close()">Cancel</button>
+					<button type="submit" class="btn btn-secondary">Create role</button>
+				</div>
+			</form>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button>close</button></form>
+	</dialog>
+	if data.ErrorMessage != "" {
+		<script>
+			setTimeout(function () {
+				var modal = document.getElementById('create-role-modal');
+				if (modal && !modal.open) modal.showModal();
+			}, 0);
+		</script>
+	}
+}
+
+templ createUserPage(data userCreatePageData) {
+		<div id="identity-user-form-page" class="max-w-6xl space-y-6">
+			<div>
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+					<h1 class="mt-2 text-3xl font-bold text-base-content">Create User</h1>
+				</div>
+			</div>
+
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ data.ErrorMessage }</span>
+			</div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ data.SuccessMessage }</span>
+			</div>
+		}
+
+		<form
+			method="post"
+			action="/identity/users/new"
+			hx-post="/identity/users/new"
+			hx-target="#page-content"
+			hx-swap="innerHTML"
+			x-data={ createUserAlpine(data.Form) }
+			class="space-y-6"
+		>
+			<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+				<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+					<div>
+						<h2 class="text-lg font-semibold text-base-content">User Type</h2>
+					</div>
+					<details class="dropdown dropdown-end">
+						<summary class="btn btn-ghost btn-circle btn-sm" aria-label="User type information">i</summary>
+						<div class="dropdown-content z-20 mt-2 w-80 rounded-lg border border-base-content/10 bg-base-100 p-4 text-sm leading-6 text-base-content/65 shadow-xl">
+							<p><strong>Administration user:</strong> platform-side user in the current admin tenant.</p>
+							<p class="mt-2"><strong>Tenant user:</strong> requires a selected tenant. New tenant admins are created from Tenants.</p>
+						</div>
+					</details>
+				</div>
+				if data.CurrentUser != nil && data.CurrentUser.IsSuperAdmin {
+					<label class="form-control mt-4 max-w-lg">
+						<div class="label py-1"><span class="label-text text-xs">Create as</span></div>
+						<select name="mode" x-model="mode" class="select select-bordered">
+							<option value="admin" selected?={ data.Form.Mode == "admin" }>Administration user</option>
+							<option value="tenant_user" selected?={ data.Form.Mode == "tenant_user" }>Tenant user</option>
+						</select>
+					</label>
+					<div x-show={ tenantUserUnsupportedExpr(data.CurrentUser) } class="mt-4 rounded-lg border border-warning/25 bg-warning/10 px-4 py-3 text-sm text-base-content/70">
+						Tenant user creation needs a tenant selected. Cross-tenant creation is pending backend support.
+					</div>
+				} else {
+					<input type="hidden" name="mode" value="tenant_user"/>
+					<div class="rounded-lg border border-base-content/10 bg-base-200/40 p-4">
+						<p class="text-sm font-semibold text-base-content">Tenant user</p>
+						<p class="mt-1 text-sm leading-6 text-base-content/55">This user will be created inside your current tenant.</p>
+					</div>
+				}
+			</section>
+
+			<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+				<div class="mb-4">
+					<h2 class="text-lg font-semibold text-base-content">Profile</h2>
+				</div>
+				<div class="grid gap-4 sm:grid-cols-2">
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">First name</span></div>
+						<input name="first_name" value={ data.Form.FirstName } autocomplete="given-name" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Last name</span></div>
+						<input name="last_name" value={ data.Form.LastName } autocomplete="family-name" class="input input-bordered"/>
+					</label>
+				</div>
+				<div class="mt-4 grid gap-4 lg:grid-cols-3">
+					<label class="form-control lg:col-span-2">
+						<div class="label py-1"><span class="label-text text-xs">Email</span></div>
+						<input type="email" name="email" value={ data.Form.Email } placeholder="name@example.com" autocomplete="email" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Mobile</span></div>
+						<input name="mobile" value={ data.Form.Mobile } placeholder="+911234567890" autocomplete="tel" class="input input-bordered"/>
+					</label>
+				</div>
+				<label class="form-control mt-4">
+					<div class="label py-1"><span class="label-text text-xs">Temporary password</span></div>
+					<input type="password" name="password" autocomplete="new-password" class="input input-bordered"/>
+				</label>
+			</section>
+
+			<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+				<div class="mb-4 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+					<div>
+						<h2 class="text-lg font-semibold text-base-content">Tenant and Roles</h2>
+					</div>
+					<span class="badge badge-outline">{ len(data.Roles) } visible roles</span>
+				</div>
+				if data.CurrentUser != nil && data.CurrentUser.IsSuperAdmin {
+					<div x-show="mode === 'tenant_user'" class="mb-4">
+						<label class="form-control">
+							<div class="label py-1"><span class="label-text text-xs">Tenant</span></div>
+							<select x-bind:name="mode === 'tenant_user' ? 'tenant_id' : ''" x-model="tenantId" class="select select-bordered">
+								<option value="">Select tenant</option>
+								for _, tenant := range data.Tenants {
+									<option value={ tenant.ID } selected?={ data.Form.TenantID == tenant.ID }>{ tenantOptionLabel(tenant) }</option>
+								}
+							</select>
+						</label>
+					</div>
+					<input x-show="mode === 'admin'" type="hidden" x-bind:name="mode === 'admin' ? 'tenant_id' : ''" value={ data.CurrentUser.TenantID }/>
+				} else if data.CurrentUser != nil {
+					<input type="hidden" name="tenant_id" value={ data.CurrentUser.TenantID }/>
+				}
+
+				<div>
+					if !hasSelectableRoles(data.Roles) {
+						<div class="rounded-lg bg-base-200/60 p-4 text-sm leading-6 text-base-content/60">
+							No assignable roles are visible yet. The user can still be created and Identity will apply the default member role.
+						</div>
+					} else {
+						<div class="grid gap-3 lg:grid-cols-2">
+							for _, role := range data.Roles {
+								if roleSelectable(role) {
+									<label
+										class="flex items-start gap-3 rounded-lg border border-base-content/10 p-3 hover:bg-base-200/60"
+										x-show={ roleVisibilityExpr(role, data.CurrentUser) }
+									>
+										<input type="checkbox" name="role_codes" value={ roleOptionCode(role) } checked?={ roleSelected(data.Form.RoleCodes, role) } class="checkbox checkbox-secondary checkbox-sm mt-0.5"/>
+										<span>
+											<span class="block text-sm font-medium text-base-content">{ role.Name }</span>
+											<span class="mt-0.5 block text-xs text-base-content/55">{ roleCode(role) } · Tenant { shortID(role.TenantID) }</span>
+										</span>
+									</label>
+								}
+							}
+						</div>
+						<div x-show="mode === 'tenant_user' && tenantId === ''" class="mt-3 rounded-lg bg-base-200/60 p-4 text-sm leading-6 text-base-content/60">
+							Select a tenant to see tenant roles.
+						</div>
+					}
+					<label class="form-control mt-4">
+						<div class="label py-1"><span class="label-text text-xs">Additional role codes</span></div>
+						<input name="role_codes_text" value={ data.Form.RoleText } placeholder="Member Login, support.agent" class="input input-bordered"/>
+						<div class="label py-1"><span class="label-text-alt text-base-content/50">Use comma separated codes when the role list is empty or a new role is not shown yet.</span></div>
+					</label>
+				</div>
+			</section>
+
+			<div class="flex flex-wrap items-center gap-3">
+				<button type="submit" class="btn btn-secondary" x-bind:disabled={ createUserSubmitDisabledExpr(data.CurrentUser) }>
+					Create user
+				</button>
+				<a href="/identity/users" hx-get="/identity/users" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost">Back to users</a>
+			</div>
+		</form>
+	</div>
+}
+
+templ createRolePage(data roleFormPageData) {
+	<div id="identity-role-form-page" class="max-w-5xl space-y-6">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">Create Role</h1>
+			<p class="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">
+				Build a custom role by selecting the module permissions this tenant can use.
+			</p>
+		</div>
+
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ data.ErrorMessage }</span>
+			</div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ data.SuccessMessage }</span>
+			</div>
+		}
+
+		if len(data.Templates) > 0 {
+			<section class="rounded-xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="mb-4">
+					<h2 class="text-lg font-semibold text-base-content">Module Templates</h2>
+					<p class="mt-1 text-sm text-base-content/55">Use a module-provided role template when the standard access profile already matches the job.</p>
+				</div>
+				<div class="grid gap-3 md:grid-cols-2">
+					for _, template := range data.Templates {
+						<div class="rounded-lg border border-base-content/10 bg-base-200/40 p-4">
+							<div class="flex items-start justify-between gap-3">
+								<div>
+									<p class="text-sm font-semibold text-base-content">{ template.Name }</p>
+									<p class="mt-1 text-xs text-base-content/55">{ moduleLabel(template.ModuleCode) } · { template.Code }</p>
+								</div>
+								<span class="badge badge-outline">{ templatePermissionCount(template) } permissions</span>
+							</div>
+							if template.Description != "" {
+								<p class="mt-3 text-sm leading-6 text-base-content/60">{ template.Description }</p>
+							}
+							<form method="post" action={ templ.SafeURL("/identity/roles/templates/" + template.ID + "/instantiate") } hx-post={ "/identity/roles/templates/" + template.ID + "/instantiate" } hx-target="#page-content" hx-swap="innerHTML" class="mt-4">
+								<button type="submit" class="btn btn-outline btn-secondary btn-sm">Create from template</button>
+							</form>
+						</div>
+					}
+				</div>
+			</section>
+		}
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+			<div class="mb-5">
+				<h2 class="text-lg font-semibold text-base-content">Custom Role</h2>
+				<p class="mt-1 text-sm text-base-content/55">Use a stable code such as <code class="rounded bg-base-200 px-1.5 py-0.5">support.agent</code> or <code class="rounded bg-base-200 px-1.5 py-0.5">billing.manager</code>.</p>
+			</div>
+			<form method="post" action="/identity/roles/new" hx-post="/identity/roles/new" hx-target="#page-content" hx-swap="innerHTML" class="space-y-5">
+				<div class="grid gap-4 md:grid-cols-2">
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Role name</span></div>
+						<input name="name" value={ data.Form.Name } placeholder="Support Agent" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Role code</span></div>
+						<input name="code" value={ data.Form.Code } placeholder="support.agent" class="input input-bordered"/>
+					</label>
+				</div>
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">Description</span></div>
+					<textarea name="description" class="textarea textarea-bordered min-h-24" placeholder="Describe what this role is allowed to do.">{ data.Form.Description }</textarea>
+				</label>
+
+				<div>
+					<div class="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+						<div>
+							<h3 class="text-base font-semibold text-base-content">Permissions</h3>
+							<p class="text-sm text-base-content/55">Select only the capabilities this role should grant.</p>
+						</div>
+						<span class="badge badge-outline">{ len(data.Permissions) } available</span>
+					</div>
+					if len(data.Permissions) == 0 {
+						<div class="rounded-lg bg-base-200/60 p-4 text-sm leading-6 text-base-content/60">
+							No permissions are available for this tenant yet. Enable a module for the tenant, or create the role without permissions and update it later.
+						</div>
+					} else {
+						<div class="grid gap-3 lg:grid-cols-2">
+							for _, group := range groupedPermissions(data.Permissions) {
+								<div class="rounded-lg border border-base-content/10 p-4">
+									<div class="mb-3 flex items-center justify-between gap-3">
+										<h4 class="text-sm font-semibold text-base-content">{ moduleLabel(group.Module) }</h4>
+										<span class="badge badge-ghost">{ len(group.Permissions) }</span>
+									</div>
+									<div class="space-y-2">
+										for _, permission := range group.Permissions {
+											<label class="flex items-start gap-3 rounded-md p-2 hover:bg-base-200/70">
+												<input type="checkbox" name="permission_ids" value={ permission.ID } checked?={ permissionSelected(data.Form.PermissionIDs, permission.ID) } class="checkbox checkbox-secondary checkbox-sm mt-0.5"/>
+												<span>
+													<span class="block text-sm font-medium text-base-content">{ permissionKey(permission) }</span>
+													if permission.Description != "" {
+														<span class="mt-0.5 block text-xs leading-5 text-base-content/55">{ permission.Description }</span>
+													}
+												</span>
+											</label>
+										}
+									</div>
+								</div>
+							}
+						</div>
+					}
+				</div>
+
+				<div class="flex flex-wrap items-center gap-3 pt-2">
+					<button type="submit" class="btn btn-secondary">Create role</button>
+					<a href="/identity/roles" hx-get="/identity/roles" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost">Back to roles</a>
+				</div>
+			</form>
+		</section>
+	</div>
+}
+
+templ permissionsPage(data permissionsPageData) {
+	<div id="identity-permissions-page" class="space-y-6">
+		<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+				<h1 class="mt-2 text-3xl font-bold text-base-content">Permissions</h1>
+				<p class="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">
+					Review the permission keys exposed by enabled modules. These keys are used by roles and can map to OAuth scopes.
+				</p>
+			</div>
+			<span class="badge badge-outline">{ currentScopeLabel(data.CurrentUser) }</span>
+		</div>
+
+		if data.ErrorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ data.ErrorMessage }</span>
+			</div>
+		}
+		if data.SuccessMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ data.SuccessMessage }</span>
+			</div>
+		}
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+			<div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+				<div>
+					<h2 class="text-lg font-semibold text-base-content">Permission Registry</h2>
+					<p class="mt-1 text-sm text-base-content/55">Grouped by backend module for easier role creation.</p>
+				</div>
+				<span class="badge badge-secondary">{ len(data.Permissions) } permissions</span>
+			</div>
+			if len(data.Permissions) == 0 {
+				<div class="rounded-lg bg-base-200/60 p-8 text-center">
+					<h3 class="text-base font-semibold text-base-content">No permissions available</h3>
+					<p class="mx-auto mt-2 max-w-md text-sm leading-6 text-base-content/55">
+						Enable a module for this tenant or sync module manifests in Identity to populate permissions.
+					</p>
+				</div>
+			} else {
+				<div class="grid gap-3 lg:grid-cols-2">
+					for _, group := range groupedPermissions(data.Permissions) {
+						<div class="rounded-lg border border-base-content/10 p-4">
+							<div class="mb-3 flex items-center justify-between gap-3">
+								<h3 class="text-sm font-semibold text-base-content">{ moduleLabel(group.Module) }</h3>
+								<span class="badge badge-ghost">{ len(group.Permissions) }</span>
+							</div>
+							<div class="divide-y divide-base-content/10">
+								for _, permission := range group.Permissions {
+									<div class="py-3">
+										<code class="rounded bg-base-200 px-2 py-1 text-xs text-base-content/75">{ permissionKey(permission) }</code>
+										if permission.Description != "" {
+											<p class="mt-2 text-xs leading-5 text-base-content/55">{ permission.Description }</p>
+										}
+									</div>
+								}
+							</div>
+						</div>
+					}
+				</div>
+			}
+		</section>
+	</div>
+}
+
+templ editUserPage(form userForm, errorMessage string, successMessage string) {
+	@userFormPage("Update User", "Edit profile", "Update the profile fields currently supported by the backend. Email and roles stay read-only until the related APIs are completed.", "/identity/users/" + form.ID + "/edit", "Update user", form, false, errorMessage, successMessage)
+}
+
+templ resetUserPasswordPage(user auth.IdentityUser, errorMessage string, successMessage string) {
+	<div id="identity-reset-password-page" class="max-w-3xl space-y-6">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">Reset Password</h1>
+			<p class="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">
+				Set a new temporary password for this user. The current backend updates the password directly for users in the current tenant context.
+			</p>
+		</div>
+
+		if errorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ errorMessage }</span>
+			</div>
+		}
+		if successMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ successMessage }</span>
+			</div>
+		}
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+			<div class="mb-5 flex items-start gap-4">
+				<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold text-secondary-content">
+					{ initials(user) }
+				</div>
+				<div>
+					<h2 class="text-lg font-semibold text-base-content">{ fullName(user) }</h2>
+					<p class="mt-1 text-sm text-base-content/55">{ user.Email }</p>
+					<div class="mt-2 flex flex-wrap gap-2">
+						<span class={ statusClass(user) }>{ statusLabel(user) }</span>
+						<span class="badge badge-outline">{ accessLabel(user) }</span>
+						<span class="badge badge-outline">Tenant { shortID(user.TenantID) }</span>
+					</div>
+				</div>
+			</div>
+
+			<form method="post" action={ templ.SafeURL("/identity/users/" + user.ID + "/reset-password") } hx-post={ "/identity/users/" + user.ID + "/reset-password" } hx-target="#page-content" hx-swap="innerHTML" class="space-y-4">
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">New password</span></div>
+					<input type="password" name="password" autocomplete="new-password" class="input input-bordered"/>
+				</label>
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">Confirm password</span></div>
+					<input type="password" name="confirm_password" autocomplete="new-password" class="input input-bordered"/>
+				</label>
+				<div class="flex flex-wrap items-center gap-3 pt-2">
+					<button type="submit" class="btn btn-secondary">Reset password</button>
+					<a href="/identity/users" hx-get="/identity/users" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost">Back to users</a>
+				</div>
+			</form>
+		</section>
+	</div>
+}
+
+templ userFormPage(pageTitle string, heading string, description string, action string, submitLabel string, form userForm, includePassword bool, errorMessage string, successMessage string) {
+	<div id="identity-user-form-page" class="max-w-3xl space-y-6">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">{ pageTitle }</h1>
+			<p class="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">{ description }</p>
+		</div>
+
+		if errorMessage != "" {
+			<div class="alert alert-error shadow-sm">
+				<span>{ errorMessage }</span>
+			</div>
+		}
+		if successMessage != "" {
+			<div class="alert alert-success shadow-sm">
+				<span>{ successMessage }</span>
+			</div>
+		}
+
+		<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+			<div class="mb-5">
+				<h2 class="text-lg font-semibold text-base-content">{ heading }</h2>
+				<p class="mt-1 text-sm text-base-content/55">Use neutral examples for mobile numbers, including country code and the plus sign.</p>
+			</div>
+			<form method="post" action={ templ.SafeURL(action) } hx-post={ action } hx-target="#page-content" hx-swap="innerHTML" class="space-y-4">
+				<div class="grid gap-4 sm:grid-cols-2">
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">First name</span></div>
+						<input name="first_name" value={ form.FirstName } autocomplete="given-name" class="input input-bordered"/>
+					</label>
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Last name</span></div>
+						<input name="last_name" value={ form.LastName } autocomplete="family-name" class="input input-bordered"/>
+					</label>
+				</div>
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">Email</span></div>
+					if includePassword {
+						<input type="email" name="email" value={ form.Email } placeholder="name@example.com" autocomplete="email" class="input input-bordered"/>
+					} else {
+						<input type="email" value={ form.Email } disabled class="input input-bordered bg-base-200/70"/>
+					}
+				</label>
+				<label class="form-control">
+					<div class="label py-1"><span class="label-text text-xs">Mobile</span></div>
+					<input name="mobile" value={ form.Mobile } placeholder="+911234567890" autocomplete="tel" class="input input-bordered"/>
+					<div class="label py-1"><span class="label-text-alt text-base-content/50">Include country code and plus sign.</span></div>
+				</label>
+				if includePassword {
+					<label class="form-control">
+						<div class="label py-1"><span class="label-text text-xs">Temporary password</span></div>
+						<input type="password" name="password" autocomplete="new-password" class="input input-bordered"/>
+					</label>
+				}
+				<div class="flex flex-wrap items-center gap-3 pt-2">
+					<button type="submit" class="btn btn-secondary">{ submitLabel }</button>
+					<a href="/identity/users" hx-get="/identity/users" hx-target="#page-content" hx-push-url="true" hx-indicator="#global-loading" class="btn btn-ghost">Back to users</a>
+				</div>
+			</form>
+		</section>
+	</div>
+}
+
+templ metricCard(label string, value int, icon string, color string) {
+	<div class="rounded-xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+		<div class="flex items-center justify-between">
+			<p class="text-sm font-medium text-base-content/60">{ label }</p>
+			<div class={ "flex h-9 w-9 items-center justify-center rounded-lg", metricBg(color) }>
+				@authIcon(icon, "h-5 w-5 " + metricText(color))
+			</div>
+		</div>
+		<p class="mt-4 text-3xl font-bold text-base-content">{ value }</p>
+	</div>
+}
+
+templ pendingPage(title string, description string, items []pendingItem) {
+	<div class="space-y-6">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Identity</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">{ title }</h1>
+			<p class="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">{ description }</p>
+		</div>
+		<section class="rounded-xl border border-base-content/10 bg-base-100 p-6 shadow-sm">
+			<div class="grid gap-3 md:grid-cols-2">
+				for _, item := range items {
+					<div class="rounded-lg bg-base-200/60 p-4">
+						<h2 class="text-sm font-semibold text-base-content">{ item.Title }</h2>
+						<p class="mt-1 text-sm leading-6 text-base-content/55">{ item.Description }</p>
+					</div>
+				}
+			</div>
+		</section>
+	</div>
+}
+
+templ pendingLine(title string, description string) {
+	<div class="rounded-lg bg-base-200/60 p-3">
+		<p class="text-sm font-semibold text-base-content">{ title }</p>
+		<p class="mt-1 text-xs leading-5 text-base-content/55">{ description }</p>
+	</div>
+}
+
+templ authIcon(name string, class string) {
+	@authIconSwitch(name, class)
+}
+
+templ authIconSwitch(name string, class string) {
+	switch name {
+		case "users":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+				<circle cx="9" cy="7" r="4"></circle>
+				<path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+				<path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+			</svg>
+		case "key":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"></path>
+				<path d="m21 2-9.6 9.6"></path>
+				<circle cx="7.5" cy="15.5" r="5.5"></circle>
+			</svg>
+		case "plus":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M5 12h14"></path>
+				<path d="M12 5v14"></path>
+			</svg>
+		case "edit":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M12 20h9"></path>
+				<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+			</svg>
+		case "lock":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<rect width="18" height="11" x="3" y="11" rx="2"></rect>
+				<path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+			</svg>
+		case "unlock":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<rect width="18" height="11" x="3" y="11" rx="2"></rect>
+				<path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+			</svg>
+		case "dots":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<circle cx="12" cy="12" r="1"></circle>
+				<circle cx="19" cy="12" r="1"></circle>
+				<circle cx="5" cy="12" r="1"></circle>
+			</svg>
+		case "grid":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<rect width="7" height="7" x="3" y="3" rx="1"></rect>
+				<rect width="7" height="7" x="14" y="3" rx="1"></rect>
+				<rect width="7" height="7" x="14" y="14" rx="1"></rect>
+				<rect width="7" height="7" x="3" y="14" rx="1"></rect>
+			</svg>
+		case "refresh":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M3 12a9 9 0 0 1 14.8-6.8"></path>
+				<path d="M17 3v5h-5"></path>
+				<path d="M21 12a9 9 0 0 1-14.8 6.8"></path>
+				<path d="M7 21v-5h5"></path>
+			</svg>
+		case "x":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M18 6 6 18"></path>
+				<path d="m6 6 12 12"></path>
+			</svg>
+		case "trash":
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M3 6h18"></path>
+				<path d="M8 6V4h8v2"></path>
+				<path d="M19 6l-1 14H6L5 6"></path>
+				<path d="M10 11v6"></path>
+				<path d="M14 11v6"></path>
+			</svg>
+		default:
+			<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+			</svg>
+	}
+}

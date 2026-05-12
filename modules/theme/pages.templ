@@ -1,0 +1,143 @@
+package theme
+
+import appTheme "github.com/ranakdinesh/spur-web/internal/theme"
+
+templ managementPage(permission string) {
+	<div class="space-y-6">
+		<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Administration</p>
+				<h1 class="mt-2 text-3xl font-bold text-base-content">Theme Management</h1>
+				<p class="mt-2 max-w-2xl text-sm text-base-content/60">
+					Manage the active client theme package and preview how core interface elements render before rollout.
+				</p>
+			</div>
+			<div class="rounded-lg border border-base-content/10 bg-base-100 px-4 py-3 text-sm shadow-sm">
+				<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Future Permission</p>
+				<p class="mt-1 font-mono text-base-content">{ permission }</p>
+			</div>
+		</div>
+
+		<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+			<section class="rounded-2xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+					<div class="flex items-center gap-4">
+						<div
+							class="flex h-20 w-32 items-center justify-center rounded-xl border border-base-content/10 p-4 shadow-sm transition-colors duration-200"
+							:class="theme === darkTheme ? 'bg-base-300' : 'bg-white'"
+						>
+							<img
+								src={ templ.SafeURL(appTheme.LightLogoPath) }
+								alt={ appTheme.ShortName }
+								class="max-h-12 max-w-full object-contain"
+								x-show="theme !== darkTheme"
+							/>
+							<img
+								src={ templ.SafeURL(appTheme.DarkLogoPath) }
+								alt={ appTheme.ShortName }
+								class="max-h-12 max-w-full object-contain"
+								x-show="theme === darkTheme"
+								style="display: none;"
+							/>
+						</div>
+						<div>
+							<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Active Theme</p>
+							<h2 class="mt-1 text-xl font-semibold text-base-content">{ appTheme.BrandName }</h2>
+							<p class="mt-1 text-sm text-base-content/55">Source package: <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">themes/{ appTheme.Client }</code></p>
+						</div>
+					</div>
+					<div class="join">
+						<button
+							type="button"
+							class="btn btn-sm join-item"
+							@click="theme = lightTheme; document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('theme', theme)"
+						>
+							Day
+						</button>
+						<button
+							type="button"
+							class="btn btn-sm join-item"
+							@click="theme = darkTheme; document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('theme', theme)"
+						>
+							Night
+						</button>
+					</div>
+				</div>
+
+				<div class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+					@swatch("Primary", "bg-primary text-primary-content")
+					@swatch("Secondary", "bg-secondary text-secondary-content")
+					@swatch("Accent", "bg-accent text-accent-content")
+					@swatch("Neutral", "bg-neutral text-neutral-content")
+				</div>
+			</section>
+
+			<section class="rounded-2xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Package Contract</p>
+				<div class="mt-4 space-y-3">
+					@packageLine("Design tokens", "DESIGN.md")
+					@packageLine("Fallback logo", "logo.avif")
+					@packageLine("Day logo override", "logo-light.avif")
+					@packageLine("Night logo override", "logo-dark.avif")
+					@packageLine("Persisted selection", "themes/active.json")
+					@packageLine("Generated theme", "themes/generated/tailwind-theme.cjs")
+					@packageLine("Generated app constants", "internal/theme/generated.go")
+				</div>
+			</section>
+		</div>
+
+		<section class="rounded-2xl border border-base-content/10 bg-base-100 p-5 shadow-sm">
+			<div class="mb-5 flex items-center justify-between gap-4">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Preview</p>
+					<h2 class="mt-1 text-lg font-semibold text-base-content">Core Components</h2>
+				</div>
+				<span class="badge badge-success">Active</span>
+			</div>
+
+			<div class="grid gap-4 lg:grid-cols-3">
+				<div class="rounded-xl border border-base-content/10 bg-base-200/40 p-4">
+					<p class="text-sm font-semibold text-base-content">Actions</p>
+					<div class="mt-4 flex flex-wrap gap-2">
+						<button class="btn btn-primary btn-sm">Primary</button>
+						<button class="btn btn-secondary btn-sm">Secondary</button>
+						<button class="btn btn-accent btn-sm">Accent</button>
+					</div>
+				</div>
+
+				<div class="rounded-xl border border-base-content/10 bg-base-200/40 p-4">
+					<p class="text-sm font-semibold text-base-content">Inputs</p>
+					<label class="form-control mt-3">
+						<div class="label py-1">
+							<span class="label-text text-xs">Workspace name</span>
+						</div>
+						<input type="text" value={ appTheme.BrandName } class="input input-bordered input-sm bg-base-100"/>
+					</label>
+				</div>
+
+				<div class="rounded-xl border border-base-content/10 bg-base-200/40 p-4">
+					<p class="text-sm font-semibold text-base-content">Status</p>
+					<div class="mt-4 flex flex-wrap gap-2">
+						<span class="badge badge-success">Secure</span>
+						<span class="badge badge-warning">Review</span>
+						<span class="badge badge-error">Blocked</span>
+					</div>
+				</div>
+			</div>
+		</section>
+	</div>
+}
+
+templ swatch(label string, class string) {
+	<div class={ "rounded-xl p-4 shadow-sm", class }>
+		<p class="text-xs font-semibold uppercase tracking-[0.14em] opacity-70">{ label }</p>
+		<div class="mt-8 h-2 w-16 rounded-full bg-current opacity-40"></div>
+	</div>
+}
+
+templ packageLine(label string, value string) {
+	<div class="flex items-center justify-between gap-3 rounded-lg bg-base-200/60 px-3 py-2">
+		<span class="text-sm text-base-content/65">{ label }</span>
+		<code class="rounded bg-base-100 px-2 py-1 text-xs text-base-content/70">{ value }</code>
+	</div>
+}

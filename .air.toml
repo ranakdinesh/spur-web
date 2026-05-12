@@ -1,0 +1,17 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  bin = "./tmp/spur-web"
+  cmd = "templ generate && go build -o ./tmp/spur-web ./cmd/server"
+  delay = 1000
+  exclude_dir = ["tmp", "node_modules", "static/dist"]
+  exclude_regex = ["_templ\\.go$"]
+  include_ext = ["go", "templ"]
+  kill_delay = "0s"
+
+[screen]
+  clear_on_rebuild = true
+
+[log]
+  time = false

@@ -1,0 +1,612 @@
+package shell
+
+import appTheme "github.com/ranakdinesh/spur-web/internal/theme"
+
+type LoginView struct {
+	Flow           string
+	Identifier     string
+	ReturnTo       string
+	ErrorMessage   string
+	SuccessMessage string
+	OTPRequested   bool
+}
+
+type RegisterView struct {
+	CompanyName    string
+	FirstName      string
+	LastName       string
+	Email          string
+	Mobile         string
+	ErrorMessage   string
+	SuccessMessage string
+}
+
+type ForgotPasswordView struct {
+	Email          string
+	ErrorMessage   string
+	SuccessMessage string
+}
+
+type ResetPasswordView struct {
+	Token          string
+	ErrorMessage   string
+	SuccessMessage string
+}
+
+templ AuthLayout(title string) {
+	<!DOCTYPE html>
+	<html lang="en" class="h-full" data-theme={ appTheme.LightTheme }>
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<title>{ title }</title>
+		<link rel="stylesheet" href="/static/dist/styles.css"/>
+		<script src="/static/js/alpine.min.js" defer></script>
+	</head>
+	<body
+		class="min-h-full bg-base-200 text-base-content"
+		data-light-theme={ appTheme.LightTheme }
+		data-dark-theme={ appTheme.DarkTheme }
+		x-data="{
+			lightTheme: '',
+			darkTheme: '',
+			theme: '',
+			init() {
+				this.lightTheme = this.$el.dataset.lightTheme;
+				this.darkTheme = this.$el.dataset.darkTheme;
+				this.theme = localStorage.getItem('theme') || this.lightTheme;
+				document.documentElement.setAttribute('data-theme', this.theme);
+			},
+			toggleTheme() {
+				this.theme = this.theme === this.lightTheme ? this.darkTheme : this.lightTheme;
+				document.documentElement.setAttribute('data-theme', this.theme);
+				localStorage.setItem('theme', this.theme);
+			}
+		}"
+	>
+		{ children... }
+	</body>
+	</html>
+}
+
+templ LoginPage(view LoginView) {
+	<main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(420px,520px)]">
+		<section class="hidden min-h-screen flex-col justify-between bg-secondary px-10 py-8 text-secondary-content lg:flex">
+			<div class="flex items-center">
+				<span
+					class="flex h-14 w-52 items-center justify-center overflow-hidden rounded-lg border border-white/15 p-2 shadow-sm"
+					:class="theme === darkTheme ? 'bg-base-100/90' : 'bg-white/95'"
+				>
+					<img
+						src={ templ.SafeURL(appTheme.LightLogoPath) }
+						alt={ appTheme.ShortName }
+						class="h-full max-w-full object-contain"
+						x-show="theme !== darkTheme"
+					/>
+					<img
+						src={ templ.SafeURL(appTheme.DarkLogoPath) }
+						alt={ appTheme.ShortName }
+						class="h-full max-w-full object-contain"
+						x-show="theme === darkTheme"
+						style="display: none;"
+					/>
+				</span>
+			</div>
+			<div class="max-w-xl">
+				<p class="text-sm font-semibold uppercase tracking-[0.24em] text-secondary-content/60">Secure Workspace</p>
+				<h1 class="mt-5 text-4xl font-bold leading-tight">Citual Sentinel operations start after identity is verified.</h1>
+				<p class="mt-5 text-base leading-7 text-secondary-content/75">Sign in with your Citual identity account to open the dashboard, manage themes, and continue into protected modules.</p>
+			</div>
+			<div class="text-sm text-secondary-content/60">Protected by Spur Identity</div>
+		</section>
+		<section class="flex min-h-screen items-center justify-center px-5 py-8 sm:px-8">
+			<div class="w-full max-w-lg">
+				<div class="mb-8 flex items-center justify-between lg:hidden">
+					<span
+						class="flex h-12 w-44 items-center justify-center overflow-hidden rounded-lg border border-base-content/10 bg-base-100 p-2 shadow-sm"
+					>
+						<img
+							src={ templ.SafeURL(appTheme.LightLogoPath) }
+							alt={ appTheme.ShortName }
+							class="h-full max-w-full object-contain"
+							x-show="theme !== darkTheme"
+						/>
+						<img
+							src={ templ.SafeURL(appTheme.DarkLogoPath) }
+							alt={ appTheme.ShortName }
+							class="h-full max-w-full object-contain"
+							x-show="theme === darkTheme"
+							style="display: none;"
+						/>
+					</span>
+					<button type="button" class="btn btn-ghost btn-square" :aria-label="theme === lightTheme ? 'Switch to night mode' : 'Switch to day mode'" @click="toggleTheme()">
+						<template x-if="theme === lightTheme">
+							@Icon("moon", "h-5 w-5")
+						</template>
+						<template x-if="theme === darkTheme">
+							@Icon("sun", "h-5 w-5")
+						</template>
+					</button>
+				</div>
+				<div class="mb-8 hidden justify-end lg:flex">
+					<button type="button" class="btn btn-ghost btn-square" :aria-label="theme === lightTheme ? 'Switch to night mode' : 'Switch to day mode'" @click="toggleTheme()">
+						<template x-if="theme === lightTheme">
+							@Icon("moon", "h-5 w-5")
+						</template>
+						<template x-if="theme === darkTheme">
+							@Icon("sun", "h-5 w-5")
+						</template>
+					</button>
+				</div>
+				<div class="rounded-lg border border-base-content/10 bg-base-100 p-7 shadow-sm sm:p-9">
+					<div class="mb-6">
+						<h2 class="text-3xl font-bold text-base-content">Sign in</h2>
+						<p class="mt-2 text-sm leading-6 text-base-content/60">Use your account email or mobile number, then choose the sign-in method that fits.</p>
+					</div>
+					<div class="mb-6 grid gap-3 sm:grid-cols-3">
+						<a href={ templ.SafeURL(loginFlowURL("password", view.ReturnTo)) } class={ authMethodClass(view.Flow, "password") }>
+							@Icon("key", "h-5 w-5")
+							<span>Password</span>
+						</a>
+						<a href={ templ.SafeURL(loginFlowURL("otp", view.ReturnTo)) } class={ authMethodClass(view.Flow, "otp") }>
+							@Icon("shield", "h-5 w-5")
+							<span>OTP</span>
+						</a>
+						<a href={ templ.SafeURL(loginFlowURL("magic", view.ReturnTo)) } class={ authMethodClass(view.Flow, "magic") }>
+							@Icon("mail", "h-5 w-5")
+							<span>Magic link</span>
+						</a>
+					</div>
+					if view.ErrorMessage != "" {
+						<div class="alert alert-error mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.ErrorMessage }</span>
+						</div>
+					}
+					if view.SuccessMessage != "" {
+						<div class="alert alert-success mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.SuccessMessage }</span>
+						</div>
+					}
+					if view.Flow == "otp" {
+						<form method="post" action="/login/otp/request" class="space-y-4">
+							if view.ReturnTo != "" {
+								<input type="hidden" name="return_to" value={ view.ReturnTo }/>
+							}
+							@IdentifierField(view.Identifier)
+							<div class="grid grid-cols-2 gap-2">
+								<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-base-content/10 p-3 text-sm">
+									<input type="radio" name="channel" value="auto" checked class="radio radio-primary radio-sm"/>
+									<span>Auto</span>
+								</label>
+								<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-base-content/10 p-3 text-sm">
+									<input type="radio" name="channel" value="mobile" class="radio radio-primary radio-sm"/>
+									<span>Mobile</span>
+								</label>
+							</div>
+							<button type="submit" class="btn btn-primary w-full">
+								@Icon("key", "h-5 w-5")
+								Send OTP
+							</button>
+						</form>
+						if view.OTPRequested {
+							<div class="my-5 border-t border-base-content/10"></div>
+							<form method="post" action="/login/otp/verify" class="space-y-4">
+								if view.ReturnTo != "" {
+									<input type="hidden" name="return_to" value={ view.ReturnTo }/>
+								}
+								<input type="hidden" name="identifier" value={ view.Identifier }/>
+								<label class="form-control w-full">
+									<span class="label">
+										<span class="label-text font-medium">OTP code</span>
+									</span>
+									<input
+										type="text"
+										name="code"
+										inputmode="numeric"
+										autocomplete="one-time-code"
+										required
+										class="input input-bordered w-full"
+									/>
+								</label>
+								<button type="submit" class="btn btn-primary w-full">
+									Verify OTP
+								</button>
+							</form>
+							<form method="post" action="/login/otp/resend" class="mt-3">
+								if view.ReturnTo != "" {
+									<input type="hidden" name="return_to" value={ view.ReturnTo }/>
+								}
+								<input type="hidden" name="identifier" value={ view.Identifier }/>
+								<input type="hidden" name="channel" value="auto"/>
+								<button type="submit" class="btn btn-ghost w-full">Resend OTP</button>
+							</form>
+						}
+					} else if view.Flow == "magic" {
+						<form method="post" action="/login/magic-link/request" class="space-y-4">
+							if view.ReturnTo != "" {
+								<input type="hidden" name="return_to" value={ view.ReturnTo }/>
+							}
+							@IdentifierField(view.Identifier)
+							<button type="submit" class="btn btn-primary w-full">
+								@Icon("mail", "h-5 w-5")
+								Send magic link
+							</button>
+						</form>
+					} else {
+						<form method="post" action="/login" class="space-y-4">
+							if view.ReturnTo != "" {
+								<input type="hidden" name="return_to" value={ view.ReturnTo }/>
+							}
+							@IdentifierField(view.Identifier)
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">Password</span>
+									<a href="/forgot-password" class="label-text-alt font-semibold text-secondary hover:underline">Forgot password?</a>
+								</span>
+								<input
+									type="password"
+									name="password"
+									autocomplete="current-password"
+									required
+									class="input input-bordered w-full"
+								/>
+							</label>
+							<button type="submit" class="btn btn-secondary w-full">
+								@Icon("key", "h-5 w-5")
+								Sign in
+							</button>
+						</form>
+					}
+					<div class="mt-6 border-t border-base-content/10 pt-5 text-center text-sm text-base-content/60">
+						New workspace?
+						<a href="/register" class="font-semibold text-secondary hover:underline">Create an account</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+}
+
+templ ForgotPasswordPage(view ForgotPasswordView) {
+	<main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(460px,560px)]">
+		@AuthSidePanel("Account Recovery", "Reset access to your Citual Sentinel workspace.", "Enter your account email and Spur Identity will send a password reset token.")
+		<section class="flex min-h-screen items-center justify-center px-5 py-8 sm:px-8">
+			<div class="w-full max-w-lg">
+				<div class="rounded-lg border border-base-content/10 bg-base-100 p-7 shadow-sm sm:p-9">
+					<div class="mb-6">
+						<h2 class="text-3xl font-bold text-base-content">Forgot password</h2>
+						<p class="mt-2 text-sm leading-6 text-base-content/60">Use the email address linked to your account.</p>
+					</div>
+					if view.ErrorMessage != "" {
+						<div class="alert alert-error mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.ErrorMessage }</span>
+						</div>
+					}
+					if view.SuccessMessage != "" {
+						<div class="alert alert-success mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.SuccessMessage }</span>
+						</div>
+					}
+					<form method="post" action="/forgot-password" class="space-y-4">
+						<label class="form-control w-full">
+							<span class="label">
+								<span class="label-text font-medium">Email</span>
+							</span>
+							<input
+								type="email"
+								name="email"
+								value={ view.Email }
+								autocomplete="email"
+								required
+								placeholder="name@example.com"
+								class="input input-bordered w-full"
+							/>
+						</label>
+						<button type="submit" class="btn btn-secondary w-full">
+							@Icon("mail", "h-5 w-5")
+							Send reset token
+						</button>
+					</form>
+					<div class="mt-6 grid gap-2 border-t border-base-content/10 pt-5 text-center text-sm text-base-content/60 sm:grid-cols-2">
+						<a href="/reset-password" class="btn btn-ghost btn-sm">I have a token</a>
+						<a href="/login" class="btn btn-ghost btn-sm">Back to sign in</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+}
+
+templ ResetPasswordPage(view ResetPasswordView) {
+	<main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(460px,560px)]">
+		@AuthSidePanel("Set New Password", "Choose a new password for your workspace.", "Use the reset token from your email or recovery message.")
+		<section class="flex min-h-screen items-center justify-center px-5 py-8 sm:px-8">
+			<div class="w-full max-w-lg">
+				<div class="rounded-lg border border-base-content/10 bg-base-100 p-7 shadow-sm sm:p-9">
+					<div class="mb-6">
+						<h2 class="text-3xl font-bold text-base-content">Reset password</h2>
+						<p class="mt-2 text-sm leading-6 text-base-content/60">Paste the reset token and choose a new password.</p>
+					</div>
+					if view.ErrorMessage != "" {
+						<div class="alert alert-error mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.ErrorMessage }</span>
+						</div>
+					}
+					if view.SuccessMessage != "" {
+						<div class="alert alert-success mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.SuccessMessage }</span>
+						</div>
+					}
+					<form method="post" action="/reset-password" class="space-y-4">
+						<label class="form-control w-full">
+							<span class="label">
+								<span class="label-text font-medium">Reset token</span>
+							</span>
+							<input
+								type="text"
+								name="token"
+								value={ view.Token }
+								required
+								class="input input-bordered w-full"
+							/>
+							<span class="label pb-0">
+								<span class="label-text-alt leading-5 text-base-content/60">If the message contains PASSWORD_RESET_TOKEN:, paste only the token after the colon.</span>
+							</span>
+						</label>
+						<div class="grid gap-4 sm:grid-cols-2">
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">New password</span>
+								</span>
+								<input
+									type="password"
+									name="password"
+									autocomplete="new-password"
+									required
+									class="input input-bordered w-full"
+								/>
+							</label>
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">Confirm password</span>
+								</span>
+								<input
+									type="password"
+									name="confirm_password"
+									autocomplete="new-password"
+									required
+									class="input input-bordered w-full"
+								/>
+							</label>
+						</div>
+						<button type="submit" class="btn btn-secondary w-full">
+							@Icon("key", "h-5 w-5")
+							Reset password
+						</button>
+					</form>
+					<div class="mt-6 border-t border-base-content/10 pt-5 text-center text-sm text-base-content/60">
+						Back to
+						<a href="/login" class="font-semibold text-secondary hover:underline">sign in</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+}
+
+templ RegisterPage(view RegisterView) {
+	<main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(500px,620px)]">
+		<section class="hidden min-h-screen flex-col justify-between bg-secondary px-10 py-8 text-secondary-content lg:flex">
+			<div class="flex items-center">
+				<span
+					class="flex h-14 w-52 items-center justify-center overflow-hidden rounded-lg border border-white/15 bg-white/95 p-2 shadow-sm"
+				>
+					<img
+						src={ templ.SafeURL(appTheme.LightLogoPath) }
+						alt={ appTheme.ShortName }
+						class="h-full max-w-full object-contain"
+					/>
+				</span>
+			</div>
+			<div class="max-w-xl">
+				<p class="text-sm font-semibold uppercase tracking-[0.24em] text-secondary-content/60">Create Workspace</p>
+				<h1 class="mt-5 text-4xl font-bold leading-tight">Start with a tenant admin account for your team.</h1>
+				<p class="mt-5 text-base leading-7 text-secondary-content/75">Registration creates a workspace, tenant, and first administrator in Spur Identity.</p>
+			</div>
+			<div class="text-sm text-secondary-content/60">Citual Sentinel Identity</div>
+		</section>
+		<section class="flex min-h-screen items-center justify-center px-5 py-8 sm:px-8">
+			<div class="w-full max-w-xl">
+				<div class="mb-8 flex items-center justify-between lg:hidden">
+					<span
+						class="flex h-12 w-44 items-center justify-center overflow-hidden rounded-lg border border-base-content/10 bg-base-100 p-2 shadow-sm"
+					>
+						<img
+							src={ templ.SafeURL(appTheme.LightLogoPath) }
+							alt={ appTheme.ShortName }
+							class="h-full max-w-full object-contain"
+						/>
+					</span>
+					<a href="/login" class="btn btn-ghost btn-sm">Sign in</a>
+				</div>
+				<div class="rounded-lg border border-base-content/10 bg-base-100 p-7 shadow-sm sm:p-9">
+					<div class="mb-6">
+						<h2 class="text-3xl font-bold text-base-content">Create account</h2>
+						<p class="mt-2 text-sm leading-6 text-base-content/60">Use a work email and an optional mobile number with country code.</p>
+					</div>
+					if view.ErrorMessage != "" {
+						<div class="alert alert-error mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.ErrorMessage }</span>
+						</div>
+					}
+					if view.SuccessMessage != "" {
+						<div class="alert alert-success mb-5 text-sm">
+							@Icon("shield", "h-5 w-5 shrink-0")
+							<span>{ view.SuccessMessage }</span>
+						</div>
+					}
+					<form method="post" action="/register" class="space-y-4">
+						<label class="form-control w-full">
+							<span class="label">
+								<span class="label-text font-medium">Company or workspace name</span>
+							</span>
+							<input
+								type="text"
+								name="company_name"
+								value={ view.CompanyName }
+								autocomplete="organization"
+								required
+								placeholder="Acme Security"
+								class="input input-bordered w-full"
+							/>
+						</label>
+						<div class="grid gap-4 sm:grid-cols-2">
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">First name</span>
+								</span>
+								<input
+									type="text"
+									name="first_name"
+									value={ view.FirstName }
+									autocomplete="given-name"
+									required
+									placeholder="Asha"
+									class="input input-bordered w-full"
+								/>
+							</label>
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">Last name</span>
+								</span>
+								<input
+									type="text"
+									name="last_name"
+									value={ view.LastName }
+									autocomplete="family-name"
+									required
+									placeholder="Sharma"
+									class="input input-bordered w-full"
+								/>
+							</label>
+						</div>
+						<label class="form-control w-full">
+							<span class="label">
+								<span class="label-text font-medium">Email</span>
+							</span>
+							<input
+								type="email"
+								name="email"
+								value={ view.Email }
+								autocomplete="email"
+								required
+								placeholder="name@example.com"
+								class="input input-bordered w-full"
+							/>
+						</label>
+						<label class="form-control w-full">
+							<span class="label">
+								<span class="label-text font-medium">Mobile</span>
+								<span class="label-text-alt">Optional</span>
+							</span>
+							<input
+								type="tel"
+								name="mobile"
+								value={ view.Mobile }
+								autocomplete="tel"
+								placeholder="+911234567890"
+								class="input input-bordered w-full"
+							/>
+							<span class="label pb-0">
+								<span class="label-text-alt leading-5 text-base-content/60">Include country code and the plus sign. Example: +911234567890.</span>
+							</span>
+						</label>
+						<div class="grid gap-4 sm:grid-cols-2">
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">Password</span>
+								</span>
+								<input
+									type="password"
+									name="password"
+									autocomplete="new-password"
+									required
+									class="input input-bordered w-full"
+								/>
+							</label>
+							<label class="form-control w-full">
+								<span class="label">
+									<span class="label-text font-medium">Confirm password</span>
+								</span>
+								<input
+									type="password"
+									name="confirm_password"
+									autocomplete="new-password"
+									required
+									class="input input-bordered w-full"
+								/>
+							</label>
+						</div>
+						<button type="submit" class="btn btn-secondary w-full">
+							@Icon("user", "h-5 w-5")
+							Create account
+						</button>
+					</form>
+					<div class="mt-6 border-t border-base-content/10 pt-5 text-center text-sm text-base-content/60">
+						Already have an account?
+						<a href="/login" class="font-semibold text-primary hover:underline">Sign in</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+}
+
+templ AuthSidePanel(label string, heading string, body string) {
+	<section class="hidden min-h-screen flex-col justify-between bg-secondary px-10 py-8 text-secondary-content lg:flex">
+		<div class="flex items-center">
+			<span
+				class="flex h-14 w-52 items-center justify-center overflow-hidden rounded-lg border border-white/15 bg-white/95 p-2 shadow-sm"
+			>
+				<img
+					src={ templ.SafeURL(appTheme.LightLogoPath) }
+					alt={ appTheme.ShortName }
+					class="h-full max-w-full object-contain"
+				/>
+			</span>
+		</div>
+		<div class="max-w-xl">
+			<p class="text-sm font-semibold uppercase tracking-[0.24em] text-secondary-content/60">{ label }</p>
+			<h1 class="mt-5 text-4xl font-bold leading-tight">{ heading }</h1>
+			<p class="mt-5 text-base leading-7 text-secondary-content/75">{ body }</p>
+		</div>
+		<div class="text-sm text-secondary-content/60">Protected by Spur Identity</div>
+	</section>
+}
+
+templ IdentifierField(identifier string) {
+	<label class="form-control w-full">
+		<span class="label">
+			<span class="label-text font-medium">Email or mobile</span>
+		</span>
+		<input
+			type="text"
+			name="identifier"
+			value={ identifier }
+			autocomplete="username"
+			required
+			placeholder="name@example.com or +911234567890"
+			class="input input-bordered w-full"
+		/>
+		<span class="label pb-0">
+			<span class="label-text-alt leading-5 text-base-content/60">For mobile login, include country code and the plus sign. Example: +911234567890.</span>
+		</span>
+	</label>
+}

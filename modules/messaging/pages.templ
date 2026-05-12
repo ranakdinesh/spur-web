@@ -1,0 +1,552 @@
+package messaging
+
+import "github.com/ranakdinesh/spur-web/internal/shell"
+
+templ messagingPage(data messagingPageData) {
+	<div id="messaging-page" class="space-y-5">
+		if data.Dashboard.Enabled {
+			@messagingDashboard(data)
+		} else if data.WhatsApp != nil {
+			@whatsAppProfilePage(data)
+		} else {
+			@messagingWorkPage(data)
+		}
+	</div>
+}
+
+templ messagingDashboard(data messagingPageData) {
+	<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Messaging</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">Welcome, { welcomeName(data.Dashboard.CurrentUser) }</h1>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-base-content/60">{ data.Description }</p>
+		</div>
+		<div class="flex flex-wrap items-center gap-2">
+			<a href="/messaging/campaigns" hx-get="/messaging/campaigns" hx-target="#app-content" hx-push-url="true" class="btn btn-secondary btn-sm">
+				@shell.Icon("bar-chart", "h-4 w-4")
+				New Campaign
+			</a>
+			<a href="/messaging/templates" hx-get="/messaging/templates" hx-target="#app-content" hx-push-url="true" class="btn btn-outline btn-sm">
+				@shell.Icon("file-text", "h-4 w-4")
+				Template
+			</a>
+		</div>
+	</div>
+
+	if len(data.Dashboard.Statuses) > 0 {
+		<div class="rounded-lg border border-warning/25 bg-warning/10 p-4 shadow-sm">
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+				<div>
+					<h3 class="font-semibold text-base-content">Messaging API integration pending</h3>
+					<p class="mt-1 text-sm leading-6 text-base-content/60">The dashboard shell is ready, but these API reads did not return usable data: { apiStatusSummary(data.Dashboard.Statuses) }.</p>
+				</div>
+				<span class="badge badge-warning shrink-0">Backend check</span>
+			</div>
+		</div>
+	}
+
+	<div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+		<div class="space-y-5">
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-4 shadow-sm">
+				<div class="rounded-lg border border-success/15 bg-success/5 p-4">
+					<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+						<div class="flex items-center gap-4">
+							<div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+								@shell.Icon("mail", "h-7 w-7")
+							</div>
+							<div>
+								<p class="text-sm font-semibold text-base-content/55">WhatsApp Business Number</p>
+								<div class="mt-1 flex flex-wrap items-center gap-2">
+									<p class="text-xl font-bold text-base-content">{ whatsAppNumber(data.Dashboard) }</p>
+									<span class={ whatsAppStateClass(data.Dashboard) }>{ whatsAppStateLabel(data.Dashboard) }</span>
+									if data.Dashboard.WhatsAppProvider != nil {
+										<span class="badge badge-outline capitalize">{ whatsAppProviderName(data.Dashboard) }</span>
+									} else {
+										<span class="badge badge-outline">Provider API wired</span>
+									}
+								</div>
+							</div>
+						</div>
+						<a href="/messaging/whatsapp-profile" hx-get="/messaging/whatsapp-profile" hx-target="#app-content" hx-push-url="true" class="btn btn-outline btn-sm">
+							WhatsApp Profile
+						</a>
+					</div>
+				</div>
+
+				<div class="mt-5 grid gap-4 md:grid-cols-3">
+					@profileMetric("Ability to send message", sendAbilityValue(data.Dashboard), sendAbilityTone(data.Dashboard), sendAbilityNote(data.Dashboard))
+					@profileMetric("Messaging limit", "API needed", "warning", "Need Meta tier or business profile endpoint")
+					@profileMetric("Quality rating", "API needed", "warning", "Need WhatsApp quality rating endpoint")
+					@profileMetric("Template restrictions", "API needed", "warning", "Need template restriction status endpoint")
+					@profileMetric("Allowed throughput", "API needed", "warning", "Need provider throughput endpoint")
+					@profileMetric("Analytics feed", analyticsMetricValue(data.Dashboard.OverviewLoaded), analyticsMetricTone(data.Dashboard.OverviewLoaded), "Bound to messaging analytics overview")
+				</div>
+			</section>
+
+			<section class="grid gap-4 md:grid-cols-4">
+				@summaryTile("Providers", activeProviderCount(data.Dashboard.Providers), "active", len(data.Dashboard.Providers), "total", "settings")
+				@summaryTile("Templates", approvedTemplateCount(data.Dashboard.Templates.Items), "approved", templateTotal(data.Dashboard.Templates), "total", "file-text")
+				@summaryTile("Contacts", contactTotal(data.Dashboard.Contacts), "available", len(data.Dashboard.Contacts.Items), "shown", "users")
+				@summaryTile("Campaigns", runningCampaignCount(data.Dashboard.Campaigns.Items), "active", campaignTotal(data.Dashboard.Campaigns), "total", "bar-chart")
+			</section>
+
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+					<div>
+						<h2 class="text-lg font-semibold text-base-content">Get Started</h2>
+						<p class="mt-1 text-sm text-base-content/55">Build the tenant messaging setup from provider connection to campaign launch.</p>
+					</div>
+					<span class="badge badge-secondary">Identity controlled</span>
+				</div>
+
+				<div class="mt-5 grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+					<div class="space-y-2">
+						@quickAction("/messaging/campaigns", "Campaigns", "bar-chart", true)
+						@quickAction("/messaging/templates", "Templates", "file-text", false)
+						@quickAction("/messaging/providers", "Channels", "settings", false)
+					</div>
+					<div class="space-y-4 border-base-content/10 lg:border-l lg:pl-5">
+						@setupStep("1", "Create a template", latestTemplateName(data.Dashboard.Templates.Items), "/messaging/templates", "Create Template")
+						@setupStep("2", "Connect a provider", whatsAppNumber(data.Dashboard), "/messaging/providers", "Open Providers")
+						@setupStep("3", "Create a campaign", latestCampaignName(data.Dashboard.Campaigns.Items), "/messaging/campaigns", "Create Campaign")
+					</div>
+				</div>
+			</section>
+
+			<section class="rounded-lg border border-base-content/10 bg-base-100 shadow-sm">
+				<div class="flex flex-col gap-2 border-b border-base-content/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h2 class="text-base font-semibold text-base-content">Recent Campaigns</h2>
+						<p class="text-sm text-base-content/55">Pulled from the messaging campaigns API.</p>
+					</div>
+					<a href="/messaging/campaigns" hx-get="/messaging/campaigns" hx-target="#app-content" hx-push-url="true" class="btn btn-ghost btn-sm">View all</a>
+				</div>
+				if len(data.Dashboard.Campaigns.Items) == 0 {
+					<div class="p-8 text-center">
+						<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-base-200 text-base-content/45">
+							@shell.Icon("bar-chart", "h-6 w-6")
+						</div>
+						<h3 class="mt-3 font-semibold text-base-content">No campaigns yet</h3>
+						<p class="mt-1 text-sm text-base-content/55">Create a campaign after a template and provider are ready.</p>
+					</div>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table">
+							<thead class="bg-base-200/70 text-xs uppercase text-base-content/55">
+								<tr>
+									<th>Name</th>
+									<th>Channel</th>
+									<th>Status</th>
+									<th class="text-right">Action</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, campaign := range data.Dashboard.Campaigns.Items {
+									<tr class="hover:bg-base-200/40">
+										<td class="font-semibold text-base-content">{ campaign.Name }</td>
+										<td class="capitalize text-base-content/60">{ campaign.Channel }</td>
+										<td><span class={ statusBadgeClass(campaign.Status) }>{ campaign.Status }</span></td>
+										<td class="text-right"><a href="/messaging/campaigns" hx-get="/messaging/campaigns" hx-target="#app-content" hx-push-url="true" class="btn btn-ghost btn-xs">Open</a></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+		</div>
+
+		<aside class="space-y-5">
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="flex items-start gap-3">
+					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary/10 text-secondary">
+						@shell.Icon("clipboard-check", "h-5 w-5")
+					</div>
+					<div>
+						<h2 class="font-semibold text-base-content">Explore Use Cases</h2>
+						<p class="mt-1 text-sm leading-6 text-base-content/55">Promotion, reminders, service alerts, and support journeys can sit here once recommendation data is exposed.</p>
+					</div>
+				</div>
+				<div class="mt-4 rounded-lg border border-base-content/10 p-4">
+					<div class="flex items-center justify-between gap-3">
+						<h3 class="font-semibold text-base-content">Promotion Manager</h3>
+						<span class="badge badge-warning">API needed</span>
+					</div>
+					<p class="mt-2 text-sm leading-6 text-base-content/55">Needs a backend endpoint for tenant-aware campaign recipes and suggested templates.</p>
+				</div>
+			</section>
+
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="flex items-start gap-3">
+					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+						@shell.Icon("settings", "h-5 w-5")
+					</div>
+					<div>
+						<h2 class="font-semibold text-base-content">Explore Channels</h2>
+						<p class="mt-1 text-sm leading-6 text-base-content/55">Provider APIs are available for WhatsApp, SMS, and email configuration.</p>
+					</div>
+				</div>
+				<a href="/messaging/providers" hx-get="/messaging/providers" hx-target="#app-content" hx-push-url="true" class="btn btn-outline btn-sm mt-4 w-full justify-between">
+					Select Channel
+					@shell.Icon("chevron-down", "h-4 w-4")
+				</a>
+			</section>
+
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-5 shadow-sm">
+				<div class="flex items-start gap-3">
+					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+						@shell.Icon("users", "h-5 w-5")
+					</div>
+					<div>
+						<h2 class="font-semibold text-base-content">Project Team</h2>
+						<p class="mt-1 text-sm leading-6 text-base-content/55">Invite and member-management APIs are not exposed in messaging yet.</p>
+					</div>
+				</div>
+				<button type="button" class="btn btn-outline btn-sm mt-4 w-full" onclick="document.getElementById('messaging-api-needed-modal').showModal()">Invite Now</button>
+			</section>
+
+			<section class="rounded-lg border border-warning/25 bg-warning/5 p-5 shadow-sm">
+				<h2 class="font-semibold text-base-content">Backend To Add</h2>
+				<div class="mt-3 space-y-3">
+					for _, item := range data.Dashboard.MissingAPIs {
+						<div class="rounded-lg border border-warning/20 bg-base-100/70 p-3">
+							<div class="flex items-center justify-between gap-3">
+								<h3 class="text-sm font-semibold text-base-content">{ item.Title }</h3>
+								<span class="badge badge-warning shrink-0">{ item.Status }</span>
+							</div>
+							<p class="mt-2 text-sm leading-5 text-base-content/60">{ item.Description }</p>
+							<p class="mt-2 font-mono text-xs text-base-content/45">{ item.Permission }</p>
+						</div>
+					}
+				</div>
+			</section>
+		</aside>
+	</div>
+
+	@apiNeededModal()
+}
+
+templ whatsAppProfilePage(data messagingPageData) {
+	<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Messaging</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">{ data.Title }</h1>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-base-content/60">{ data.Description }</p>
+		</div>
+		<div class="rounded-lg border border-base-content/10 bg-base-100 px-4 py-3 text-sm shadow-sm">
+			<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Identity Permission</p>
+			<p class="mt-1 font-mono text-base-content">{ data.WhatsApp.ReadPermission }</p>
+		</div>
+	</div>
+
+	if data.WhatsApp.APIStatus != "" {
+		<div class="rounded-lg border border-warning/25 bg-warning/10 p-4 shadow-sm">
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+				<div>
+					<h3 class="font-semibold text-base-content">Messaging API integration pending</h3>
+					<p class="mt-1 text-sm leading-6 text-base-content/60">{ data.WhatsApp.APIStatus }</p>
+				</div>
+				<span class="badge badge-warning shrink-0">Backend check</span>
+			</div>
+		</div>
+	}
+
+	if data.WhatsApp.ErrorMessage != "" {
+		<div class="rounded-lg border border-error/25 bg-error/10 p-4 text-sm text-error shadow-sm">{ data.WhatsApp.ErrorMessage }</div>
+	}
+	if data.WhatsApp.SuccessMessage != "" {
+		<div class="rounded-lg border border-success/25 bg-success/10 p-4 text-sm text-success shadow-sm">{ data.WhatsApp.SuccessMessage }</div>
+	}
+
+	<div class="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
+		<aside class="space-y-4">
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-4 shadow-sm">
+				<h2 class="text-sm font-semibold text-base-content">Setup</h2>
+				<div class="mt-4 space-y-2">
+					@profileSetupLink("Business account", true)
+					@profileSetupLink("Phone number", true)
+					@profileSetupLink("Webhook secret", true)
+					@profileSetupLink("Health sync", false)
+				</div>
+			</section>
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-4 shadow-sm">
+				<div class="flex items-center gap-3">
+					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
+						@shell.Icon("mail", "h-5 w-5")
+					</div>
+					<div>
+						<p class="text-sm font-semibold text-base-content">Active Sender</p>
+						if data.WhatsApp.ActiveProfile != nil {
+							<p class="mt-1 text-xs text-base-content/55">{ providerDisplayLabel(*data.WhatsApp.ActiveProfile) }</p>
+						} else {
+							<p class="mt-1 text-xs text-base-content/55">No active WhatsApp sender</p>
+						}
+					</div>
+				</div>
+				if data.WhatsApp.ActiveProfile != nil {
+					<div class="mt-4 grid grid-cols-2 gap-2 text-xs">
+						@profileFact("WABA", data.WhatsApp.ActiveProfile.WABAID)
+						@profileFact("Phone ID", data.WhatsApp.ActiveProfile.PhoneNumberID)
+						@profileFact("Provider", providerName(data.WhatsApp.ActiveProfile.Provider))
+						@profileFact("State", providerStateLabel(*data.WhatsApp.ActiveProfile))
+					</div>
+				}
+			</section>
+			<section class="rounded-lg border border-base-content/10 bg-base-100 p-4 shadow-sm">
+				<h2 class="text-sm font-semibold text-base-content">Import Checklist</h2>
+				<div class="mt-3 space-y-3">
+					@checkLine("WABA ID")
+					@checkLine("Phone number ID")
+					@checkLine("Business ID")
+					@checkLine("Provider token")
+				</div>
+			</section>
+		</aside>
+
+		<div class="space-y-5">
+			<section class="rounded-lg border border-base-content/10 bg-base-100 shadow-sm">
+				<div class="border-b border-base-content/10 p-5">
+					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div>
+							<h2 class="text-lg font-semibold text-base-content">Import WhatsApp Business Profile</h2>
+							<p class="mt-1 text-sm text-base-content/55">Meta Cloud API, phone number, WABA, business, and callback identity.</p>
+						</div>
+						<span class="badge badge-secondary">{ data.WhatsApp.WritePermission }</span>
+					</div>
+				</div>
+				<form method="post" action="/messaging/whatsapp-profile/import" hx-post="/messaging/whatsapp-profile/import" hx-target="#app-content" hx-swap="innerHTML" class="space-y-6 p-5">
+					<div class="grid gap-4 md:grid-cols-2">
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">Provider</span></span>
+							<select name="provider" class="select select-bordered w-full">
+								<option value="meta_cloud" selected?={ data.WhatsApp.Form.Provider == "meta_cloud" }>Meta Cloud API</option>
+								<option value="twilio" selected?={ data.WhatsApp.Form.Provider == "twilio" }>Twilio</option>
+								<option value="gupshup" selected?={ data.WhatsApp.Form.Provider == "gupshup" }>Gupshup</option>
+								<option value="360dialog" selected?={ data.WhatsApp.Form.Provider == "360dialog" }>360dialog</option>
+							</select>
+						</label>
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">Display phone</span></span>
+							<input name="display_phone" value={ data.WhatsApp.Form.DisplayPhone } type="tel" placeholder="+91 98765 43210" class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">WABA ID</span></span>
+							<input name="waba_id" value={ data.WhatsApp.Form.WABAID } type="text" required class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">Phone number ID</span></span>
+							<input name="phone_number_id" value={ data.WhatsApp.Form.PhoneNumberID } type="text" required class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">Business ID</span></span>
+							<input name="business_id" value={ data.WhatsApp.Form.BusinessID } type="text" class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control">
+							<span class="label"><span class="label-text font-medium">Webhook secret</span></span>
+							<input name="webhook_secret" value={ data.WhatsApp.Form.WebhookSecret } type="text" class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control md:col-span-2">
+							<span class="label"><span class="label-text font-medium">Access token</span></span>
+							<input name="access_token" value={ data.WhatsApp.Form.AccessToken } type="password" autocomplete="off" class="input input-bordered w-full"/>
+						</label>
+						<label class="form-control md:col-span-2">
+							<span class="label"><span class="label-text font-medium">App secret</span></span>
+							<input name="app_secret" value={ data.WhatsApp.Form.AppSecret } type="password" autocomplete="off" class="input input-bordered w-full"/>
+						</label>
+					</div>
+					<div class="flex flex-col gap-3 border-t border-base-content/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+						<label class="flex items-center gap-3 text-sm font-medium text-base-content">
+							<input type="checkbox" name="is_active" value="true" checked?={ data.WhatsApp.Form.IsActive } class="toggle toggle-secondary"/>
+							Use as active WhatsApp sender
+						</label>
+						<div class="flex flex-wrap gap-2">
+							<a href="/messaging/providers" hx-get="/messaging/providers" hx-target="#app-content" hx-push-url="true" class="btn btn-ghost btn-sm">Cancel</a>
+							<button type="submit" class="btn btn-secondary btn-sm">Import Profile</button>
+						</div>
+					</div>
+				</form>
+			</section>
+
+			<section class="rounded-lg border border-base-content/10 bg-base-100 shadow-sm">
+				<div class="flex flex-col gap-2 border-b border-base-content/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h2 class="text-base font-semibold text-base-content">Imported WhatsApp Profiles</h2>
+						<p class="text-sm text-base-content/55">Provider configurations currently returned by spur-messaging.</p>
+					</div>
+					<span class="badge badge-outline">{ len(data.WhatsApp.Providers) } profiles</span>
+				</div>
+				if len(data.WhatsApp.Providers) == 0 {
+					<div class="p-8 text-center">
+						<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-base-200 text-base-content/45">
+							@shell.Icon("settings", "h-6 w-6")
+						</div>
+						<h3 class="mt-3 font-semibold text-base-content">No WhatsApp profile imported</h3>
+					</div>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table">
+							<thead class="bg-base-200/70 text-xs uppercase text-base-content/55">
+								<tr>
+									<th>Sender</th>
+									<th>WABA</th>
+									<th>Business</th>
+									<th>Provider</th>
+									<th>Status</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, provider := range data.WhatsApp.Providers {
+									<tr class="hover:bg-base-200/40">
+										<td>
+											<p class="font-semibold text-base-content">{ providerDisplayLabel(provider) }</p>
+											<p class="text-xs text-base-content/45">{ provider.PhoneNumberID }</p>
+										</td>
+										<td class="font-mono text-xs text-base-content/65">{ provider.WABAID }</td>
+										<td class="font-mono text-xs text-base-content/65">{ fallbackText(provider.BusinessID, "-") }</td>
+										<td class="capitalize text-base-content/65">{ providerName(provider.Provider) }</td>
+										<td><span class={ providerStateClass(provider) }>{ providerStateLabel(provider) }</span></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+		</div>
+	</div>
+}
+
+templ profileSetupLink(label string, active bool) {
+	if active {
+		<div class="flex items-center gap-3 rounded-lg bg-secondary/10 px-3 py-2 text-sm font-semibold text-secondary">
+			<span class="h-2 w-2 rounded-full bg-secondary"></span>
+			{ label }
+		</div>
+	} else {
+		<div class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-base-content/55">
+			<span class="h-2 w-2 rounded-full bg-base-content/25"></span>
+			{ label }
+		</div>
+	}
+}
+
+templ profileFact(label string, value string) {
+	<div class="rounded-lg border border-base-content/10 bg-base-200/50 p-3">
+		<p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-base-content/45">{ label }</p>
+		<p class="mt-1 truncate text-xs font-semibold text-base-content">{ fallbackText(value, "-") }</p>
+	</div>
+}
+
+templ checkLine(label string) {
+	<div class="flex items-center gap-3 text-sm text-base-content/65">
+		<span class="flex h-5 w-5 items-center justify-center rounded-full bg-success/15 text-success">
+			@shell.Icon("clipboard-check", "h-3.5 w-3.5")
+		</span>
+		{ label }
+	</div>
+}
+
+templ profileMetric(label string, value string, tone string, note string) {
+	<div class="rounded-lg border border-base-content/10 bg-base-100 p-4">
+		<p class="text-sm font-semibold text-base-content/55">{ label }</p>
+		<div class="mt-3 flex items-center gap-2">
+			if tone == "success" {
+				<span class="h-2.5 w-2.5 rounded-full bg-success"></span>
+				<p class="font-bold text-success">{ value }</p>
+			} else {
+				<span class="h-2.5 w-2.5 rounded-full bg-warning"></span>
+				<p class="font-bold text-warning">{ value }</p>
+			}
+		</div>
+		<p class="mt-2 text-xs leading-5 text-base-content/50">{ note }</p>
+	</div>
+}
+
+templ summaryTile(title string, primary int, primaryLabel string, secondary int, secondaryLabel string, icon string) {
+	<div class="rounded-lg border border-base-content/10 bg-base-100 p-4 shadow-sm">
+		<div class="flex items-start justify-between gap-3">
+			<div>
+				<p class="text-sm font-medium text-base-content/55">{ title }</p>
+				<p class="mt-3 text-2xl font-bold text-base-content">{ primary }</p>
+				<p class="text-xs uppercase tracking-[0.12em] text-base-content/45">{ primaryLabel }</p>
+			</div>
+			<div class="flex h-10 w-10 items-center justify-center rounded-lg bg-secondary/10 text-secondary">
+				@shell.Icon(icon, "h-5 w-5")
+			</div>
+		</div>
+		<p class="mt-4 text-sm text-base-content/55">{ secondary } { secondaryLabel }</p>
+	</div>
+}
+
+templ quickAction(path string, label string, icon string, active bool) {
+	<a href={ path } hx-get={ path } hx-target="#app-content" hx-push-url="true" class={ quickActionClass(active) }>
+		@shell.Icon(icon, "h-5 w-5")
+		{ label }
+	</a>
+}
+
+templ setupStep(number string, title string, detail string, path string, action string) {
+	<div class="flex gap-4">
+		<div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-content">{ number }</div>
+		<div class="min-w-0 flex-1">
+			<h3 class="font-semibold text-base-content">{ title }</h3>
+			<p class="mt-1 truncate text-sm text-base-content/55">{ detail }</p>
+			<a href={ path } hx-get={ path } hx-target="#app-content" hx-push-url="true" class="btn btn-secondary btn-sm mt-3">{ action }</a>
+		</div>
+	</div>
+}
+
+templ apiNeededModal() {
+	<dialog id="messaging-api-needed-modal" class="modal">
+		<div class="modal-box max-w-md">
+			<form method="dialog">
+				<button class="btn btn-ghost btn-sm btn-circle absolute right-3 top-3">x</button>
+			</form>
+			<h3 class="text-lg font-semibold text-base-content">API needed</h3>
+			<p class="mt-2 text-sm leading-6 text-base-content/60">This action needs a backend endpoint before the screen can complete the workflow.</p>
+			<div class="modal-action">
+				<form method="dialog">
+					<button class="btn btn-secondary btn-sm">OK</button>
+				</form>
+			</div>
+		</div>
+	</dialog>
+}
+
+templ messagingWorkPage(data messagingPageData) {
+	<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">Messaging</p>
+			<h1 class="mt-2 text-3xl font-bold text-base-content">{ data.Title }</h1>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-base-content/60">{ data.Description }</p>
+		</div>
+		<div class="rounded-lg border border-base-content/10 bg-base-100 px-4 py-3 text-sm shadow-sm">
+			<p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/45">Identity Permission</p>
+			<p class="mt-1 font-mono text-base-content">{ data.Permission }</p>
+		</div>
+	</div>
+
+	<section class="rounded-lg border border-base-content/10 bg-base-100 p-5 shadow-sm">
+		<div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+			<div>
+				<h2 class="text-lg font-semibold text-base-content">Work Areas</h2>
+				<p class="mt-1 text-sm text-base-content/55">API-backed tables and forms will be added one area at a time.</p>
+			</div>
+			<span class="badge badge-secondary">Permission controlled</span>
+		</div>
+		<div class="grid gap-3 md:grid-cols-2">
+			for _, card := range data.Cards {
+				<div class="rounded-lg border border-base-content/10 bg-base-200/40 p-4">
+					<div class="flex items-start justify-between gap-3">
+						<div>
+							<h3 class="text-sm font-semibold text-base-content">{ card.Title }</h3>
+							<p class="mt-2 text-sm leading-6 text-base-content/60">{ card.Description }</p>
+						</div>
+						<span class="badge badge-outline shrink-0">{ card.Status }</span>
+					</div>
+					<p class="mt-4 font-mono text-xs text-base-content/55">{ card.Permission }</p>
+				</div>
+			}
+		</div>
+	</section>
+}

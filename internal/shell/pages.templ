@@ -1,0 +1,53 @@
+package shell
+
+templ HomePage() {
+	<div>
+		<!-- Page header -->
+		<div class="mb-8">
+			<h1 class="text-2xl font-bold text-base-content">Dashboard</h1>
+			<p class="mt-1 text-sm text-base-content/60">Overview of your Citual Sentinel workspace</p>
+		</div>
+
+		<!-- Stat cards -->
+		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+			@StatCard("Modules", "—", "Active modules", "layout", "primary")
+			@StatCard("Users", "—", "Registered users", "users", "secondary")
+			@StatCard("System", "Healthy", "All services running", "shield", "success")
+		</div>
+
+		<!-- Quick start -->
+		<div class="rounded-xl border border-base-content/10 bg-base-100 p-6">
+			<h2 class="text-lg font-semibold mb-4">Get Started</h2>
+			<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+				@QuickAction("Add a module", "Use the CLI to scaffold a new module", "spur add module <name>", "layout")
+				@QuickAction("Configure identity", "Set up authentication for this workspace", "modules/identity/", "key")
+			</div>
+		</div>
+	</div>
+}
+
+templ StatCard(label string, value string, description string, icon string, color string) {
+	<div class="rounded-xl border border-base-content/10 bg-base-100 p-5 hover:shadow-md transition-shadow">
+		<div class="flex items-center justify-between mb-3">
+			<p class="text-sm font-medium text-base-content/60">{ label }</p>
+			<div class={ "flex h-9 w-9 items-center justify-center rounded-lg", colorBg(color) }>
+				@Icon(icon, "h-5 w-5 " + colorText(color))
+			</div>
+		</div>
+		<p class="text-2xl font-bold text-base-content">{ value }</p>
+		<p class="mt-1 text-xs text-base-content/50">{ description }</p>
+	</div>
+}
+
+templ QuickAction(title string, desc string, code string, icon string) {
+	<div class="flex gap-4 rounded-lg border border-base-content/5 bg-base-200/30 p-4">
+		<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-base-200">
+			@Icon(icon, "h-5 w-5 text-base-content/60")
+		</div>
+		<div>
+			<h3 class="text-sm font-semibold text-base-content">{ title }</h3>
+			<p class="mt-0.5 text-xs text-base-content/60">{ desc }</p>
+			<code class="mt-2 inline-block rounded bg-base-200 px-2 py-0.5 text-xs font-mono text-base-content/70">{ code }</code>
+		</div>
+	</div>
+}
